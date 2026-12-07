@@ -46,6 +46,9 @@
 #include "Main/jkGame.h"
 #include "Main/Main.h"
 #include "Gui/jkGUIRend.h"
+#ifdef PLATFORM_DROIDWORKS
+#include "Dw/dwHdMenu.h"
+#endif
 #include "World/jkPlayer.h"
 #include "General/stdBitmap.h"
 #include "stdPlatform.h"
@@ -988,6 +991,9 @@ void std3D_DrawMenu()
     glDisable(GL_ALPHA_TEST);
     GLuint lastRgbaTex = (GLuint)~0u;
     jkGuiRend_EmitMenuBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdMenu_EmitBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#endif
 #endif
 
     // 2. 8-bit paletted Video_menuBuffer layer (menus, cutscenes, or in-game HUD)

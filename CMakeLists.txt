@@ -349,6 +349,14 @@ else()
             macos_target_add_standard_deps(rdNRaster_test)
         endif()
     endif()
+
+    # Sidecar-PNG lookup, letterbox, and an offscreen GL readback. Linux CI
+    # builds this with the game; it does not need DroidWorks assets.
+    if(TARGET_DROIDWORKS AND TARGET_LINUX)
+        add_executable(dwHdMenu_test src/Tests/dwHdMenu_test.cpp)
+        target_link_libraries(dwHdMenu_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
+        add_dependencies(dwHdMenu_test sith_engine)
+    endif()
 endif()
 
 # TODO byacc and flex

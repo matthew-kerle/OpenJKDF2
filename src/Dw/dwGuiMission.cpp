@@ -39,6 +39,7 @@
 #include "Dw/dwImage.h"        // dwImage_LoadFile
 #include "Dw/stdBitmapRle2.h"  // stdBitmapRle2_LoadFile16 (dwGuiBriefText caption images)
 #include "Dw/dwImageDraw.h"    // dwImageDraw_ShadeRect
+#include "Dw/dwHdMenu.h"       // restore the 8-bit plate under HD punch holes
 #include "Dw/dwDisplay.h"      // dwDisplay_pScreenImage/AddDirtyRect
 #include "Dw/dwCursor.h"       // dwCursor_SetCursor/dwCursor_curIdx
 #include "Dw/dwSound.h"        // dwSound_* C shims + dwSound_pManager methods
@@ -146,6 +147,7 @@ static dwImage* dwGuiMission_CaptureShadedScreen()
     pSnap = stdBitmapRle2_InstantiateCopy((dwImage*)dwDisplay_pScreenImage, rect.right, rect.bottom);
     if (pSnap)
     {
+        dwHdMenu_UnderlayPunchedPixels(pSnap);
         pPixels = NULL;
         stride = 0;
         pSnap->Lock(&pPixels, &stride); // vtbl +0x0c

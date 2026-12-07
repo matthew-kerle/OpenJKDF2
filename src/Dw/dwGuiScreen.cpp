@@ -18,6 +18,9 @@
 //    stdBitmapRle2_InstantiateCopy (real since the stdBitmapRle2 unit landed, P8).
 //  - BACKGROUND image loads go through dwImage_LoadFile (the translated
 //    dispatcher; the binary's first-load path used its sibling).
+//  - the first BACKGROUND file may have an HD sidecar PNG (dwHdMenu). When
+//    one is loaded, Draw punches the 8-bit plate to palette index 0 so the
+//    GL menu path can show the PNG behind the widgets.
 //
 // Cross-unit symbols still owned elsewhere are declared extern below — see
 // the TODO(dw-decomp) block.
@@ -53,6 +56,11 @@
 #include "Dw/dwGuiReference.h" // dwGuiRefTile (RECT) + dwGuiRefRadioGroup (RADIOGROUP)
 #include "Dw/dwPart.h"         // dwPart_SetAllAvailable (FITTO cheat)
 #include "Dw/dwPlayer.h"       // dwPlayer_statsFlags (MST3K cheat)
+#include "Dw/dwHdMenu.h"       // HD sidecar PNG for BACKGROUND
+
+extern "C" {
+#include "General/stdBitmap.h" // stdBitmap_Free (HD plate)
+}
 
 #include "jk.h"
 #include "stdPlatform.h" // stdPlatform_Printf
@@ -97,6 +105,7 @@ extern "C" dwImage* stdBitmapRle2_LoadFile16(char* pFilePath); // BACKGROUND: fo
 // soft-reset convention. @-
 extern "C" void dwGuiScreen_Startup(void)
 {
+    dwHdMenu_SetActive(NULL, NULL);
 }
 
 // ---- local helpers -----------------------------------------------------------
@@ -127,6 +136,9 @@ dwImage* dwGuiScreen_CaptureShadedScreen()
     pSnap = stdBitmapRle2_InstantiateCopy((dwImage*)dwDisplay_pScreenImage, rect.right, rect.bottom);
     if (pSnap)
     {
+        // HD menus leave index 0 where the 8-bit plate was. Put that plate
+        // back under the holes so the dimmed dialog backdrop stays classic.
+        dwHdMenu_UnderlayPunchedPixels(pSnap);
         pPixels = NULL;
         stride = 0;
         pSnap->Lock(&pPixels, &stride); // vtbl +0x0c
@@ -184,6 +196,8 @@ dwGuiScreen::dwGuiScreen(const char* pName, dwImage* pBgSrc)
     , tutorialRecName()
     , pTutorialAnim(NULL)
     , cheatIndex(0)
+    , pHdBackground(NULL)
+    , bAllowHdMenu(1)
 {
     this->tooltipRect.left = 0;
     this->tooltipRect.top = 0;
@@ -235,6 +249,12 @@ dwGuiScreen::~dwGuiScreen()
 
     if (this->pBgImage)
         delete this->pBgImage;
+    if (this->pHdBackground)
+    {
+        dwHdMenu_ClearActive(this->pHdBackground);
+        stdBitmap_Free(this->pHdBackground);
+        this->pHdBackground = NULL;
+    }
     if (this->pSnapshotImage)
         delete this->pSnapshotImage;
 
@@ -596,6 +616,11 @@ dwWidget* dwGuiScreen::CreateControl(char* pKeyword, dwConfFile* pConf)
             // the decode-into-buffer path (LoadFormat0/ToVBuffer) so a compressed
             // .rle background is a LOCKABLE stdBitmapRle2, not a lazy stdBitmapRle.
             // The composite branch below Locks pBgImage, so it MUST be lockable.
+            // OpenJKDF2: the first BACKGROUND name is also the HD sidecar key
+            // (hd/ui/<basename>.png). Later BACKGROUND lines only composite
+            // onto the 8-bit plate.
+            if (this->bAllowHdMenu && !this->pHdBackground)
+                this->pHdBackground = dwHdMenu_LoadForBackground(pName);
             this->pBgImage = stdBitmapRle2_LoadFile16(pName);
         }
         else
@@ -837,8 +862,31 @@ dwWidget* dwGuiScreen::CreateControl(char* pKeyword, dwConfFile* pConf)
 void dwGuiScreen::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 {
     this->EnsureImages(); // virtual +0x3c
-    if (this->pBgImage)
-        this->pBgImage->Blit(pDestBits, 0, 0, pClipRect); // vtbl +0x04 (this = SOURCE)
+    if (this->pHdBackground && this->bAllowHdMenu)
+    {
+        // Palette index 0 is discarded by the GL menu shader, so the HD plate
+        // (drawn behind this buffer) shows through. Widgets paint on top.
+        dwRect punch;
+        dwHdMenu_SetActive(this->pHdBackground, this->pBgImage);
+        if (pClipRect)
+        {
+            punch = *pClipRect;
+        }
+        else
+        {
+            punch.left = 0;
+            punch.top = 0;
+            punch.right = (int16_t)pDestBits->pDesc->width;
+            punch.bottom = (int16_t)pDestBits->pDesc->height;
+        }
+        dwImageDraw_FillRect(pDestBits, &punch, 0, pClipRect);
+    }
+    else
+    {
+        dwHdMenu_SetActive(NULL, NULL);
+        if (this->pBgImage)
+            this->pBgImage->Blit(pDestBits, 0, 0, pClipRect); // vtbl +0x04 (this = SOURCE)
+    }
     this->controls.DrawChild(pDestBits, pClipRect);
     if (this->bTooltipVisible && this->pTooltipTarget && this->pTooltipFont && !this->bModal)
     {

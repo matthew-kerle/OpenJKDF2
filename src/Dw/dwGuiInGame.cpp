@@ -444,6 +444,9 @@ static void dwGuiInGame_DrawLoadProgress(void)
 dwGuiInGame::dwGuiInGame(dwMission* pMission)
     : dwGuiScreen("hud", NULL)
 {
+    // The HUD plate has a transparent viewport. A full-window HD PNG would
+    // cover the 3D view, so this screen keeps the 8-bit background.
+    this->bAllowHdMenu = 0;
     this->pMissionInfo = pMission;
     this->pViewCanvas = NULL;
     this->aimCenterX = 0;

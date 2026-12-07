@@ -108,6 +108,10 @@ OpenJKDF2 requires game data from a licensed copy of Jedi Knight: Dark Forces II
 
 See [here](BUILDING.md) for instructions.
 
+## DroidWorks HD menu backgrounds
+
+DroidWorks menu screens (`-droidworks`) load an optional high-resolution PNG in place of the 8-bit `BACKGROUND` plate. Put `wbackground.png` next to a script line `BACKGROUND WBACKGROUND.RLE` at `<data>/hd/ui/` (a copy in `<data>/mods/hd/ui/` wins). The image is letterboxed to the window; widgets stay in 640×480 and draw on top. With no PNG, the menu is unchanged. See [docs/droidworks-hd-menus.md](docs/droidworks-hd-menus.md).
+
 ## Contributing
 
 Contributions in the form of code cleanup and documentation are highly welcomed. See [CONTRIBUTING.md](CONTRIBUTING.md) for details on what kinds of cleanup tasks still need to be done. OpenJKDF2 is not currently accepting monetary donations, however [detailed bug and crash reports](https://github.com/shinyquagsire23/OpenJKDF2/issues) are always appreciated, including bugs/crashes involving mods.

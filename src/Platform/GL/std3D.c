@@ -162,6 +162,15 @@ static stdBitmap* std3D_aPngBitmaps[STD3D_MAX_PNG_BITMAPS] = {0};
 static size_t std3D_numPngBitmaps = 0;
 #endif
 
+// Latched DroidWorks HD movie picture. Uploaded by std3D_DrawMovieFrame and
+// drawn from std3D_DrawMenu so it survives DrawSceneFbo's clear and shares
+// that present with the 8-bit overlay.
+static GLuint std3D_movieTexId = 0;
+static int std3D_movieTexW = 0;
+static int std3D_movieTexH = 0;
+static int std3D_movieFrameLatched = 0;
+static void std3D_ReleaseMovieTexture(void);
+
 void* blank_data = NULL, *blank_data_white = NULL;
 GLuint worldpal_texture;
 void* worldpal_data = NULL;
@@ -1098,6 +1107,8 @@ void std3D_FreeResources()
     glDeleteBuffers(1, &menu_vbo_all);
     glDeleteBuffers(1, &menu_ibo_triangle);
 
+    std3D_ReleaseMovieTexture();
+
     std3D_bReinitHudElements = 1;
 
     has_initted = false;
@@ -1730,6 +1741,125 @@ static void std3D_EmitMenuRgbaQuadCb(
     pBatch->quadCount++;
 }
 
+static void std3D_ReleaseMovieTexture(void)
+{
+    if (std3D_movieTexId && has_initted && !Main_bHeadless)
+        glDeleteTextures(1, &std3D_movieTexId);
+    std3D_movieTexId = 0;
+    std3D_movieTexW = 0;
+    std3D_movieTexH = 0;
+    std3D_movieFrameLatched = 0;
+}
+
+void std3D_ClearMovieFrame(void)
+{
+    std3D_movieFrameLatched = 0;
+}
+
+int std3D_DrawMovieFrame(const void* pBgra, int width, int height)
+{
+    if (!pBgra || width <= 0 || height <= 0)
+        return 0;
+    if (Main_bHeadless || !has_initted)
+        return 0;
+#ifdef RDRASTER_SOFTWARE_RENDERER
+    if (rdroid_bSoftwareRenderer)
+        return 0;
+#endif
+#ifndef STD3D_SUPPORTS_HD_ASSETS
+    (void)pBgra;
+    return 0;
+#else
+    {
+        int maxTex = std3D_GetCaps()->maxTexSize;
+        GLint oldAlign = 4;
+        int fresh = 0;
+
+        if (maxTex > 0 && (width > maxTex || height > maxTex))
+        {
+            stdPlatform_Printf("std3D: movie frame %dx%d exceeds GL_MAX_TEXTURE_SIZE (%d)\n", width, height, maxTex);
+            return 0;
+        }
+
+        for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}
+
+        if (!std3D_movieTexId || std3D_movieTexW != width || std3D_movieTexH != height)
+        {
+            if (std3D_movieTexId)
+                glDeleteTextures(1, &std3D_movieTexId);
+            std3D_movieTexId = 0;
+            glGenTextures(1, &std3D_movieTexId);
+            if (!std3D_movieTexId)
+                return 0;
+            std3D_movieTexW = width;
+            std3D_movieTexH = height;
+            fresh = 1;
+        }
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, std3D_movieTexId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &oldAlign);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        if (fresh)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, pBgra);
+        else
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, pBgra);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, oldAlign);
+
+        if (glGetError() != GL_NO_ERROR)
+        {
+            std3D_ReleaseMovieTexture();
+            return 0;
+        }
+        std3D_movieFrameLatched = 1;
+        return 1;
+    }
+#endif
+}
+
+// Letterboxed 4:3 quad for the latched movie, in the HD/RGBA menu batch.
+// Video_CalcPngMenuBackgroundQuad is the same placement the HD menu plates use;
+// a 4:3 frame lands on the 640x480 menu viewport the overlay text is drawn into.
+static void std3D_EmitLatchedMovieQuad(int presentW, int presentH, std3DMenuRgbaBatch* pBatch)
+{
+#ifdef STD3D_SUPPORTS_HD_ASSETS
+    flex_t x0, y0, x1, y1, u0, v0, u1, v1;
+
+    if (!std3D_movieFrameLatched || !std3D_movieTexId || !pBatch)
+        return;
+
+#ifdef SDL2_RENDER
+    Video_CalcPngMenuBackgroundQuad(
+        presentW, presentH, std3D_movieTexW, std3D_movieTexH,
+        &x0, &y0, &x1, &y1, &u0, &v0, &u1, &v1);
+#else
+    x0 = 0;
+    y0 = 0;
+    x1 = (flex_t)presentW;
+    y1 = (flex_t)presentH;
+    u0 = 0;
+    v0 = 0;
+    u1 = 1;
+    v1 = 1;
+#endif
+
+    if (programMenu_uniform_rgbaMode >= 0)
+        glUniform1i(programMenu_uniform_rgbaMode, 1);
+    std3D_EmitMenuRgbaQuadCb(std3D_movieTexId, x0, y0, x1, y1, u0, v0, u1, v1, 255, 255, 255, 255, pBatch);
+    std3D_FlushMenuRgbaBatch(pBatch);
+#else
+    (void)presentW;
+    (void)presentH;
+    (void)pBatch;
+#endif
+}
+
 void std3D_DrawMenu()
 {
     if (Main_bHeadless) return;
@@ -1788,12 +1918,13 @@ void std3D_DrawMenu()
     jkGuiRend_EmitMenuBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
 #ifdef PLATFORM_DROIDWORKS
     dwHdMenu_EmitBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
-#ifdef PLATFORM_DROIDWORKS
     dwHdUi_EmitImages(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
-#endif
 #endif
     std3D_FlushMenuRgbaBatch(&rgbaBatch);
 #endif
+    // HD movie above the menu plates, under the 8-bit overlay. Index 0 of that
+    // overlay is discarded, so only the crawl text covers the picture.
+    std3D_EmitLatchedMovieQuad(presentW, presentH, &rgbaBatch);
 
     // 2. Offscreen 3D sub-canvas composite (e.g. multiplayer character preview)
     if (!jkGame_isDDraw &&

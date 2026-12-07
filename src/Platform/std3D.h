@@ -177,6 +177,16 @@ void std3D_ClearOffscreenSubview(void);
 uint32_t std3D_EnsureBitmapPngLoaded(stdBitmap* pBmp);
 #endif
 
+// Upload one tightly packed BGRA frame (B,G,R,A) and keep it as the picture
+// under the 8-bit menu layer. std3D_DrawMenu letterboxes that texture 4:3 and
+// draws it in the same present as the menu layer, which discards palette
+// index 0, then the window is swapped once. Returns 0 when this backend
+// cannot draw it (software renderer, headless, not initialized, or the
+// upload failed). std3D_ClearMovieFrame drops the picture without freeing
+// the GL texture until shutdown.
+int std3D_DrawMovieFrame(const void* pBgra, int width, int height);
+void std3D_ClearMovieFrame(void);
+
 #ifdef __cplusplus
 }
 #endif

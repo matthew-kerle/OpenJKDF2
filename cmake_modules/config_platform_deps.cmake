@@ -377,3 +377,16 @@ if (TARGET_USE_CURL)
     file(GLOB CURL_EMBEDDED_RES ${PROJECT_SOURCE_DIR}/resource/ssl/*)
     list(APPEND EMBEDDED_RESOURCES ${CURL_EMBEDDED_RES})
 endif()
+
+# DroidWorks HD movie pictures. macOS decodes mp4 sidecars with AVFoundation;
+# every other build keeps the stub in dwHdVideo.cpp (decoder not available).
+if(TARGET_MACOS AND TARGET_DROIDWORKS)
+    enable_language(OBJCXX)
+    set(DW_HD_VIDEO_MM ${PROJECT_SOURCE_DIR}/src/Dw/dwHdVideo.mm)
+    list(APPEND ENGINE_SOURCE_FILES ${DW_HD_VIDEO_MM})
+    set_source_files_properties(${DW_HD_VIDEO_MM} PROPERTIES
+        COMPILE_FLAGS "-fobjc-arc"
+        LANGUAGE OBJCXX
+    )
+    add_compile_definitions(DW_HD_VIDEO_APPLE=1)
+endif()

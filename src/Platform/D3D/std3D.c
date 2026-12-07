@@ -124,3 +124,15 @@ void std3D_RecordOffscreenSubview(tVBuffer* pSrc, int dstX, int dstY, int w, int
     (void)pSrc; (void)dstX; (void)dstY; (void)w; (void)h;
 }
 void std3D_ClearOffscreenSubview(void) {}
+
+int std3D_DrawMovieFrame(const void* pBgra, int width, int height)
+{
+    (void)pBgra;
+    (void)width;
+    (void)height;
+    return 0;
+}
+
+void std3D_ClearMovieFrame(void)
+{
+}

@@ -52,6 +52,7 @@
 #include "stdPlatform.h"
 #include "Engine/rdColormap.h"
 #include "General/stdPalEffects.h"
+#include "Dw/dwMovie.h" // dwMovie_UsingHdPicture (HD movie latch across the paint)
 // These engine headers have no extern "C" guards of their own — wrap at include site.
 extern "C" {
 #include "Win95/stdDisplay.h"
@@ -466,6 +467,13 @@ void dwDisplay_Present(void)
         return;
     if (dwDisplay_pScreenImage->lockState != 0)
         return;
+
+    // HD movies latch a GL frame for this flip and for the WM_PAINT that
+    // follows it. Any other present (menus, the .san picture) drops that
+    // latch before the 8-bit layer is drawn, so the movie does not remain
+    // under the next screen.
+    if (!dwMovie_UsingHdPicture())
+        std3D_ClearMovieFrame();
 
     // Binary: in windowed GDI mode (device video_device[0] flag == 0) this
     // was just the whole-surface BitBlt (DW-stdDisplay flip) with

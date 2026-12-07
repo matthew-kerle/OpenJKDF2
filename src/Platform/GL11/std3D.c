@@ -1457,3 +1457,15 @@ static void std3D_DrawUIRenderList(void)
     glDisable(GL_ALPHA_TEST);
     std3D_ResetUIRenderList();
 }
+
+int std3D_DrawMovieFrame(const void* pBgra, int width, int height)
+{
+    (void)pBgra;
+    (void)width;
+    (void)height;
+    return 0;
+}
+
+void std3D_ClearMovieFrame(void)
+{
+}

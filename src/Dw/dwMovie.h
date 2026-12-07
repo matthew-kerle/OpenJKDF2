@@ -98,6 +98,11 @@ extern uint32_t lecSmush_frameNum;
 // {x, y, width, height}.
 int dwMovie_VidPresent(rdRect* pFrameRect);
 
+// 1 while the frame being presented is an HD sidecar picture. dwDisplay_Present
+// uses this to keep that GL texture up for the paint that follows the flip,
+// and to drop it on the next ordinary present.
+int dwMovie_UsingHdPicture(void);
+
 #ifdef __cplusplus
 } // extern "C"
 

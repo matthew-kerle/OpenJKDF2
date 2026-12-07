@@ -4,6 +4,7 @@
 // dwGuiPicture_vtbl. See Dw/dwGuiStatus.h for the class notes.
 
 #include "Dw/dwGuiStatus.h"
+#include "Dw/dwHdUi.h"
 
 #include "Dw/dwMission.h"      // dwMission / dwMissionObjective / dwMissionSequence / dwMission_ClearObjectives
 #include "Dw/dwPart.h"         // dwPart / dwPart_FindBlueprint
@@ -172,7 +173,7 @@ void dwGuiPicture::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     {
         this->EnsureImages();
         if (this->pImage != NULL)
-            this->pImage->Blit(pDestBits, this->left, this->top, pClipRect);
+            dwHdUi_Blit(this->pImage, pDestBits, this->left, this->top, pClipRect);
         dwWidgetGroup::Draw(pDestBits, pClipRect);
     }
 }
@@ -363,7 +364,7 @@ void dwGuiStatus::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         int h = (int)this->pRankImage->desc.height;
         int x = (int)((int16_t)(this->rankRect.right - this->rankRect.left) - w) / 2 + this->rankRect.left;
         int y = (int)((int16_t)(this->rankRect.bottom - this->rankRect.top) - h) / 2 + this->rankRect.top;
-        this->pRankImage->Blit(pDestBits, x, y, pClipRect);
+        dwHdUi_Blit(this->pRankImage, pDestBits, x, y, pClipRect);
     }
 }
 

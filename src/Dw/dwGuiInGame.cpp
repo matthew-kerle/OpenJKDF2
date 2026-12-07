@@ -42,6 +42,7 @@
 #include "Dw/dwDisplay.h"      // dwDisplay_pScreenImage / Present / pSwBuffer
 #include "Dw/dwCursor.h"       // dwCursor_SetCursor / dwCursor_curIdx
 #include "Dw/dwColormap.h"     // dwColormap_transparentIdx / dwColormap_Apply
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"        // dwImage_LoadFile / dwImage_CallBlit / dwImage_Delete
 #include "Dw/dwImageDraw.h"    // dwImageDraw_FillRect
 #include "Dw/dwSound.h"        // dwSound_SetMusic / dwSound_Play / dwSound_Stop
@@ -87,8 +88,9 @@ extern "C" {
 #include "Platform/stdControl.h"    // stdControl_MessageHandler/ToggleMouse/ReadControls
 #include "Main/sithMain.h"          // sithClose/Mode1Init/sithUpdate/sithDrawScene/sithOpenPostProcess
 #include "Main/sithCommand.h"       // sithCommand_Fly
-#include "Platform/std3D.h"         // Added: std3D_PurgeEntireTextureCache
+#include "Platform/std3D.h"         // Added: std3D_PurgeEntireTextureCache / offscreen sub-views
 #include "Raster/rdZRaster.h"       // Added: rdZRaster_BeginFrame
+#include "Engine/rdColormap.h"      // Added: level colormap for the GL world palette
 }
 
 #include <math.h>            // sqrtf
@@ -444,6 +446,9 @@ static void dwGuiInGame_DrawLoadProgress(void)
 dwGuiInGame::dwGuiInGame(dwMission* pMission)
     : dwGuiScreen("hud", NULL)
 {
+    // The HUD plate has a transparent viewport. A full-window HD PNG would
+    // cover the 3D view, so this screen keeps the 8-bit background.
+    this->bAllowHdMenu = 0;
     this->pMissionInfo = pMission;
     this->pViewCanvas = NULL;
     this->aimCenterX = 0;
@@ -1443,6 +1448,9 @@ int dwGuiInGame::OnMessage(dwWidgetMsg* pMsg)
 
 void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 {
+    // Per-piece HUD quads only. A blit that contains this view stays 8-bit
+    // so it cannot become a full-window plate over the 3D scene.
+    dwHdUi_SetHudView(1, this->viewRect.left, this->viewRect.top, this->viewRect.right, this->viewRect.bottom);
     EnsureImages();
     if (dw_viewSizePct != 100)
     {
@@ -1460,14 +1468,34 @@ void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         dwImageDraw_FillRect(pDestBits, &r, dwColormap_transparentIdx, pClipRect);
     }
 
+#ifdef RDRASTER_SOFTWARE_RENDERER
+    // Hardware only when the user opted out of the software rasterizer AND this
+    // backend can keep the 3D in an offscreen target under the 8-bit HUD.
+    // Otherwise the CPU bracket below runs, including the lock the rasterizer needs.
+    int dwHw = !rdroid_bSoftwareRenderer && std3D_HasOffscreenCanvas();
+#else
+    int dwHw = 0;
+#endif
+    if (dwHw)
+    {
+        // Palette fades (death, options) are uniforms on the GL world. The HUD
+        // still uses the master palette stdPalEffects already pushed.
+        rdSetColorEffects(&stdPalEffects_state.effect);
+        if (sithWorld_g_pCurrentWorld && sithWorld_g_pCurrentWorld->colormaps)
+            rdColormap_SetCurrent(sithWorld_g_pCurrentWorld->colormaps);
+        if (sithCamera_g_pCurCamera)
+            rdCamera_SetCurrent(&sithCamera_g_pCurCamera->rdCamera);
+        rdroid_bDwHardwareSubview = 1;
+    }
     rdAdvanceFrame();
 #ifdef RDRASTER_SOFTWARE_RENDERER
-    // Added: render the world 3D through the software (CPU) rasterizer when the r_softwareRenderer
-    // cvar is on. Acceleration is set to 0 so rdCache_Flush takes its software branch; the world +
-    // weapon draw is redirected into a dedicated full-resolution buffer (presented full-screen by
-    // std3D_DrawMenu), keeping Video_menuBuffer as the 640x480-logical HUD overlay composited on top.
-    // When the cvar is OFF, none of this runs and the normal hardware (GL) path renders the frame.
-    int rdsw_bActive = rdroid_bSoftwareRenderer;
+    // Added: render the world 3D through the software (CPU) rasterizer when hardware
+    // was not selected (the default) or this backend has no offscreen FBO. Acceleration
+    // is set to 0 so rdCache_Flush takes its software branch; the world is drawn into
+    // the 8-bit back buffer and presented with the HUD by std3D_DrawMenu.
+    // When dwHw is set, none of this runs: the world is in an offscreen GL target and
+    // the HUD stays an 8-bit overlay (index 0 shows the 3D, and any HD menu plate).
+    int rdsw_bActive = !dwHw;
     int rdsw_savedAccel = rdroid_curAcceleration;
     tVBuffer* rdsw_pWorldBuf = NULL;
     tVBuffer* rdsw_pSavedVBuf = NULL;
@@ -1517,6 +1545,21 @@ void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 #endif
     sithDrawScene(); // render the 3D world into the viewport
     rdFinishFrame();
+    if (dwHw)
+    {
+        rdCanvas* pHwCanvas = (sithCamera_g_pCurCamera) ? sithCamera_g_pCurCamera->rdCamera.pCanvas : NULL;
+        rdroid_bDwHardwareSubview = 0;
+        if (pHwCanvas && pHwCanvas->pVBuffer)
+        {
+            int hwW = pHwCanvas->widthMinusOne - pHwCanvas->xStart + 1;
+            int hwH = pHwCanvas->heightMinusOne - pHwCanvas->yStart + 1;
+            dwDisplay_QueueHwComposite(pHwCanvas->pVBuffer, pHwCanvas->xStart, pHwCanvas->yStart, hwW, hwH);
+        }
+        else
+        {
+            std3D_ConsumeOffscreenSubview();
+        }
+    }
 #ifdef RDRASTER_SOFTWARE_RENDERER
     // Added: close the software-render bracket (mirrors jkGame_Update's post-DrawPov close). Unlock
     // the world buffer, restore the canvas to the menu/HUD buffer, flag the world for present (so
@@ -1544,6 +1587,16 @@ void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     dwRect_Union(&clip, &this->viewRect);
     ((dwWidget*)&this->overlayGroup)->DrawChild(pDestBits, &clip);
     dwGuiScreen::Draw(pDestBits, &clip);
+
+    // The HUD plate is drawn on top of the view. Index 0 is discarded by the
+    // menu shader, so the offscreen world shows through the viewport and the
+    // 8-bit widgets stay on top. Only when a GL image was actually queued;
+    // the software path's pixels live in this buffer and must be left alone.
+    if (dwDisplay_HwCompositePending())
+    {
+        dwRect hole = this->insetRect;
+        dwImageDraw_FillRect(pDestBits, &hole, 0, pClipRect);
+    }
 
     // Debug FPS/position overlay (toggle-hud cheat).
     if (this->bShowDebugOverlay && this->pConsoleFont != NULL)
@@ -1582,6 +1635,7 @@ void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
             }
         }
     }
+    dwHdUi_SetHudView(0, 0, 0, 0, 0);
 }
 
 void dwGuiInGame::EnsureImages()

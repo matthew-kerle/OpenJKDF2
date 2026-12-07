@@ -32,6 +32,7 @@
 #include "Dw/dwImageVBuf.h" // dwDisplay_pScreenImage->desc (full-screen present rect)
 #include "Dw/dwImageDraw.h"
 #include "Dw/dwFont.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwControlPanel.h"
 #include "Dw/dwPart.h"
 #include "Dw/dwPlayer.h"
@@ -919,6 +920,7 @@ static bool dw_Startup(void)
 static void dw_Shutdown(void)
 {
     jk_printf("Shutting Down DroidWorks...\n");
+    dwHdUi_Shutdown();
 
     dwPlayer_SavePlr();
 

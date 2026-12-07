@@ -25,6 +25,7 @@
 #include "Dw/dwList.h"
 #include "Dw/dwSound.h"
 #include "Dw/dwCursor.h"   // dwCursor_pos (fresh-spawn drag warm-up)
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwImageVBuf.h" // dwDisplay_pScreenImage's concrete class (Lock/Unlock)
 #include "Dw/dwDisplay.h"  // dwDisplay_pScreenImage (paint pick sample)
@@ -969,14 +970,15 @@ void dwWorkshopDroidEditor::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     this->EnsureImages(); // virtual +0x3c
     this->dwGui3DView::Draw(pDestBits, pClipRect); // camera bring-up (binary: direct call)
 
-    // Added: software-renderer bracket (shared — dwGui3DView_BeginSwRender/
-    // EndSwRender; the original inline version documented here is in dwGui3DView.cpp).
+    // Hardware punches index 0 over the view so the GL image shows through the
+    // plate. Software leaves the plate; the CPU rasterizer overwrites the model.
+    dwGui3DView_PunchHwHole(pDestBits, pClipRect);
     int swSavedAccel = 0;
-    rdCanvas* pSwCanvas = dwGui3DView_BeginSwRender(&swSavedAccel);
+    rdCanvas* pSwCanvas = dwGui3DView_BeginViewRender(&swSavedAccel);
     rdSetGeometryMode(4);
 
     if (this->bInTrashZone != 0 && this->pDraggedNode != NULL && this->pTrashImage != NULL)
-        this->pTrashImage->Blit(pDestBits, this->trashRect.left, this->trashRect.top, pClipRect);
+        dwHdUi_Blit(this->pTrashImage, pDestBits, this->trashRect.left, this->trashRect.top, pClipRect);
 
     for (pIter = dwCore_pWorkspaceNodes->pNext; pIter != dwCore_pWorkspaceNodes; pIter = pIter->pNext)
     {
@@ -984,7 +986,7 @@ void dwWorkshopDroidEditor::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (pNode->partType == DW_PARTTYPE_NONE || pNode->pAttachSlot == NULL)
             pNode->Draw(); // roots/detached only — Draw recurses attached children
     }
-    dwGui3DView_EndSwRender(pSwCanvas, swSavedAccel);
+    dwGui3DView_EndViewRender(pSwCanvas, swSavedAccel);
 
     // Which markers blink for the dragged part (0xb never matches anything real).
     mountCompatType = DW_PARTTYPE_NONE;

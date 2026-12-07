@@ -46,6 +46,10 @@
 #include "Main/jkGame.h"
 #include "Main/Main.h"
 #include "Gui/jkGUIRend.h"
+#ifdef PLATFORM_DROIDWORKS
+#include "Dw/dwHdMenu.h"
+#include "Dw/dwHdUi.h"
+#endif
 #include "World/jkPlayer.h"
 #include "General/stdBitmap.h"
 #include "stdPlatform.h"
@@ -988,6 +992,12 @@ void std3D_DrawMenu()
     glDisable(GL_ALPHA_TEST);
     GLuint lastRgbaTex = (GLuint)~0u;
     jkGuiRend_EmitMenuBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdMenu_EmitBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitImages(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#endif
+#endif
 #endif
 
     // 2. 8-bit paletted Video_menuBuffer layer (menus, cutscenes, or in-game HUD)
@@ -1004,6 +1014,9 @@ void std3D_DrawMenu()
     glDisable(GL_ALPHA_TEST);
     lastRgbaTex = (GLuint)~0u;
     jkGuiRend_EmitPngFontGlyphs(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitText(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#endif
 #endif
 
     // Composite the accumulated HUD/UI overlay on top of the menu/scene.
@@ -1088,6 +1101,12 @@ void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRe
 {
     (void)pDst; (void)pOverwriteRect;
 }
+int std3D_ConsumeOffscreenSubview(void) { return 0; }
+void std3D_RecordOffscreenSubview(tVBuffer* pSrc, int dstX, int dstY, int w, int h)
+{
+    (void)pSrc; (void)dstX; (void)dstY; (void)w; (void)h;
+}
+void std3D_ClearOffscreenSubview(void) {}
 int  std3D_DrawOverlay() { return 1; }
 void std3D_InitializeViewport(rdRect* viewRect)
 {

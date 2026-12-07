@@ -17,6 +17,7 @@
 #include "Dw/dwGuiInGame.h" // dwGuiInGame_pActive + dwGuiInGame_PlayVoiceLineEx
 #include "Dw/dwCog.h"       // dwCog_UseItem
 #include "Dw/dwFont.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"     // dwImage_CallBlit / dwImage_CallBlitColorMap + dwImageBits
 #include "Dw/dwImageDraw.h" // dwImageDraw_FillTriBlend
 #include "Dw/dwDisplay.h"   // dwDisplay_AddDirtyRect
@@ -296,9 +297,9 @@ void dwGuiInvBar::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (pIcon == NULL) // Added: skip un-iconed bins to match Layout's guard
             continue;
         if (i == this->selectedBin)
-            dwImage_CallBlit(pIcon, pDestBits, cellX, rowTop, pClipRect);
+            dwHdUi_Blit(pIcon, pDestBits, cellX, rowTop, pClipRect);
         else
-            dwImage_CallBlitColorMap(pIcon, pDestBits, cellX, rowTop, pClipRect);
+            dwHdUi_BlitColorMap(pIcon, pDestBits, cellX, rowTop, pClipRect);
 
         if (this->pFont != NULL)
         {

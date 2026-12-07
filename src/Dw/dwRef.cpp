@@ -11,6 +11,7 @@
 #include "Dw/dwString.h"
 #include "Dw/dwList.h"
 #include "Dw/dwFont.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"      // dwImage_LoadFile (dwRefPulldown images)
 #include "Dw/dwImageDraw.h"  // BlendRect / FrameRect (dwRefPulldown_Draw)
 #include "Dw/dwColormap.h"   // dwColormap_transparentIdx
@@ -1011,7 +1012,7 @@ void dwRefPulldown::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
             {
                 // Note: binary calls image vtbl +0x04 = Blit via a raw slot read;
                 // 64-bit slots are 8 bytes (crashed) — use the virtual call.
-                ((dwImage*)this->pImageNormal)->Blit(pDestBits, this->savedLeft, this->savedTop, pClipRect);
+                dwHdUi_Blit((dwImage*)this->pImageNormal, pDestBits, this->savedLeft, this->savedTop, pClipRect);
             }
         }
         else if (this->bIsSubmenu == 0)
@@ -1019,7 +1020,7 @@ void dwRefPulldown::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
             if (this->pImagePressed != NULL)
             {
                 // Note: raw vtbl +0x04 slot call in the binary (see above).
-                ((dwImage*)this->pImagePressed)->Blit(pDestBits, this->savedLeft, this->savedTop, pClipRect);
+                dwHdUi_Blit((dwImage*)this->pImagePressed, pDestBits, this->savedLeft, this->savedTop, pClipRect);
             }
             // collapsed label (centered, shadowed color field_0xcd)
             dwFontHeader* pHdr = this->pFontHot ? this->pFontHot->pHeader : NULL;

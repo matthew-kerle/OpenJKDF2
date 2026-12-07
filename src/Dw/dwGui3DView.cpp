@@ -24,6 +24,7 @@
 
 #include "Dw/dwDisplay.h"
 #include "Dw/dwImageDraw.h"
+#include "Platform/std3D.h"
 
 #include "jk.h"
 #include "Engine/rdCamera.h"
@@ -186,6 +187,69 @@ void dwGui3DView_EndSwRender(rdCanvas* pSwCanvas, int savedAccel)
     rdFinishFrame();
     stdDisplay_VBufferUnlock(pSwCanvas->pVBuffer);
     rdroid_curAcceleration = savedAccel;
+}
+
+static int dwGui3DView_WantHardware(void)
+{
+#ifdef RDRASTER_SOFTWARE_RENDERER
+    return !rdroid_bSoftwareRenderer && std3D_HasOffscreenCanvas();
+#else
+    return 0;
+#endif
+}
+
+void dwGui3DView_PunchHwHole(dwImageBits* pDest, dwRect* pClip)
+{
+    rdCanvas* pCanvas;
+    dwRect hole;
+    if (!dwGui3DView_WantHardware() || !pDest || !rdCamera_g_pCurCamera)
+        return;
+    pCanvas = rdCamera_g_pCurCamera->pCanvas;
+    if (!pCanvas)
+        return;
+    hole.left = (int16_t)pCanvas->xStart;
+    hole.top = (int16_t)pCanvas->yStart;
+    hole.right = (int16_t)(pCanvas->widthMinusOne + 1);
+    hole.bottom = (int16_t)(pCanvas->heightMinusOne + 1);
+    // Index 0 is discarded by the menu shader, so the offscreen GL image shows through.
+    dwImageDraw_FillRect(pDest, &hole, 0, pClip);
+}
+
+rdCanvas* dwGui3DView_BeginViewRender(int* pSavedAccel)
+{
+    rdCanvas* pCanvas;
+    if (!dwGui3DView_WantHardware())
+        return dwGui3DView_BeginSwRender(pSavedAccel);
+
+    pCanvas = rdCamera_g_pCurCamera ? rdCamera_g_pCurCamera->pCanvas : NULL;
+    *pSavedAccel = rdroid_curAcceleration;
+    rdroid_bDwHardwareSubview = 1;
+    rdAdvanceFrame();
+    return pCanvas;
+}
+
+void dwGui3DView_EndViewRender(rdCanvas* pCanvas, int savedAccel)
+{
+    int x, y, w, h;
+    if (!rdroid_bDwHardwareSubview)
+    {
+        dwGui3DView_EndSwRender(pCanvas, savedAccel);
+        return;
+    }
+
+    rdFinishFrame();
+    rdroid_bDwHardwareSubview = 0;
+    rdroid_curAcceleration = savedAccel;
+    if (!pCanvas || !pCanvas->pVBuffer)
+    {
+        std3D_ConsumeOffscreenSubview();
+        return;
+    }
+    x = pCanvas->xStart;
+    y = pCanvas->yStart;
+    w = pCanvas->widthMinusOne - pCanvas->xStart + 1;
+    h = pCanvas->heightMinusOne - pCanvas->yStart + 1;
+    dwDisplay_QueueHwComposite(pCanvas->pVBuffer, x, y, w, h);
 }
 
 // (Ghidra: dwGui3DView_RebuildLights) — vtbl +0x48 (NEW virtual).

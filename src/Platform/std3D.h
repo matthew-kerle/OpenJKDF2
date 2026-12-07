@@ -165,6 +165,13 @@ void std3D_SetOffscreenCanvas(rdCanvas* pCanvas);
 void std3D_RecordVBufferComposite(tVBuffer* pDst, tVBuffer* pSrc, int dstX, int dstY, const rdRect* pSrcRect);
 void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRect);
 
+// Added: DroidWorks hardware sub-views. Consume returns 1 when the pass that
+// just finished resolved an offscreen FBO. Record places that whole texture
+// at (dstX, dstY, w, h) in 640x480 menu space. Clear drops only that record.
+int std3D_ConsumeOffscreenSubview(void);
+void std3D_RecordOffscreenSubview(tVBuffer* pSrc, int dstX, int dstY, int w, int h);
+void std3D_ClearOffscreenSubview(void);
+
 // Added: Upload/cache optional RGBA8 PNG attachment on stdBitmap
 #ifdef STD3D_SUPPORTS_HD_ASSETS
 uint32_t std3D_EnsureBitmapPngLoaded(stdBitmap* pBmp);

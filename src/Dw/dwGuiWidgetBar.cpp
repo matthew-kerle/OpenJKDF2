@@ -7,6 +7,7 @@
 // No module statics — no dwGuiWidgetBar_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiWidgetBar.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwSound.h"
 
 #include <stdlib.h>
@@ -107,7 +108,7 @@ void dwGuiBarItem::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 
     this->EnsureImages(); // vtbl +0x3c (decorator: forwards to the child)
     if (this->pImage != NULL)
-        this->pImage->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(this->pImage, pDestBits, this->left, this->top, pClipRect);
     if (this->label.length != 0 && this->pFont != NULL)
     {
         pos.x = (int16_t)(this->left + 3);

@@ -1095,6 +1095,12 @@ void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRe
 {
     (void)pDst; (void)pOverwriteRect;
 }
+int std3D_ConsumeOffscreenSubview(void) { return 0; }
+void std3D_RecordOffscreenSubview(tVBuffer* pSrc, int dstX, int dstY, int w, int h)
+{
+    (void)pSrc; (void)dstX; (void)dstY; (void)w; (void)h;
+}
+void std3D_ClearOffscreenSubview(void) {}
 int std3D_DrawMovieFrame(const void* pBgra, int width, int height)
 {
     (void)pBgra; (void)width; (void)height;

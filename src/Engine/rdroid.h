@@ -40,6 +40,10 @@ extern int rdroid_curVertexColorMode;
 extern int rdroid_bSoftwareRenderer;
 #endif
 
+// Set for one DroidWorks 3D pass that should promote to an offscreen GL target.
+// Jedi Knight leaves this 0, so its sub-canvas promotion is unchanged.
+extern int rdroid_bDwHardwareSubview;
+
 int rdStartup(HostServices *p_hs);
 void rdShutdown();
 int rdOpen(int a1);

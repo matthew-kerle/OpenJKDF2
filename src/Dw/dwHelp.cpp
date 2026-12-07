@@ -12,6 +12,7 @@
 #include "Dw/dwPlayer.h"     // dwPlayer_statsFlags
 #include "Dw/dwGuiInGame.h"  // dwGuiInGame_pActive (player-speaker routing)
 #include "Dw/dwString.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwRect.h"
 
@@ -579,7 +580,7 @@ void dwGuiIndicator::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 {
     this->EnsureImages();
     if (this->bBlinkPhase != 0 && this->bActive != 0 && this->pImage2 != NULL)
-        this->pImage2->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(this->pImage2, pDestBits, this->left, this->top, pClipRect);
     if (this->pImage1 != NULL)
     {
         dwRect reveal;
@@ -588,7 +589,7 @@ void dwGuiIndicator::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         reveal.right = this->clipRight;
         reveal.bottom = this->clipBottom;
         dwRect_Clip(&reveal, pClipRect);
-        this->pImage1->Blit(pDestBits, this->left, this->top, &reveal);
+        dwHdUi_Blit(this->pImage1, pDestBits, this->left, this->top, &reveal);
     }
 }
 

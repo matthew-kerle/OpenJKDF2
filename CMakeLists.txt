@@ -334,6 +334,11 @@ else()
         target_link_options(${BIN_NAME} PRIVATE -fsanitize=address)
     endif()
 
+    if(TARGET_BUILD_TESTS)
+        add_executable(dwRendererSelect_test src/Tests/dwRendererSelect_test.c src/Dw/dwRendererSelect.c)
+        target_include_directories(dwRendererSelect_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    endif()
+
     if(TARGET_BUILD_TESTS AND TARGET_MACOS)
         if(NOT EXPERIMENTAL_FIXED_POINT)
             add_executable(rle_test src/Tests/rle_test.c)
@@ -348,6 +353,18 @@ else()
             target_link_libraries(rdNRaster_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
             macos_target_add_standard_deps(rdNRaster_test)
         endif()
+    endif()
+
+    # Sidecar-PNG lookup, letterbox, and an offscreen GL readback. Linux CI
+    # builds this with the game; it does not need DroidWorks assets.
+    if(TARGET_DROIDWORKS AND TARGET_LINUX)
+        add_executable(dwHdMenu_test src/Tests/dwHdMenu_test.cpp)
+        target_link_libraries(dwHdMenu_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
+        add_dependencies(dwHdMenu_test sith_engine)
+
+        add_executable(dwHdUi_test src/Tests/dwHdUi_test.cpp)
+        target_link_libraries(dwHdUi_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
+        add_dependencies(dwHdUi_test sith_engine)
     endif()
 endif()
 

@@ -12,6 +12,7 @@
 // No module statics — no dwGuiWidgets_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiWidgets.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImageDraw.h"
 #include "Dw/dwColormap.h"
 #include "Dw/dwSound.h"
@@ -209,9 +210,9 @@ void dwGuiScrollBar::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         return;
     this->EnsureImages(); // binary: virtual call (vtbl +0x3c)
     if (this->pTrackImage != NULL)
-        this->pTrackImage->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(this->pTrackImage, pDestBits, this->left, this->top, pClipRect);
     if (this->pThumbImage != NULL)
-        this->pThumbImage->Blit(pDestBits, thumbRect.left, thumbRect.top, pClipRect);
+        dwHdUi_Blit(this->pThumbImage, pDestBits, thumbRect.left, thumbRect.top, pClipRect);
     else
         dwImageDraw_FillRect(pDestBits, &thumbRect, dwColormap_transparentIdx, NULL);
 }

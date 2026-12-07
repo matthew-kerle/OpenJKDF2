@@ -42,7 +42,8 @@
 // OnMessage handles the screen-switch command codes 0x65-0x6c and the
 // tutorial enter/exit messages 0x792a/0x7932 (hidden tutorial-exit hotspots
 // dispatch dwWidgetMsg {0x7932, 0, 0, 0}); Draw paints background image +
-// controls + the hover tooltip.
+// controls + the hover tooltip. When an HD sidecar PNG is active, the 8-bit
+// plate is punched to palette index 0 and the PNG is presented behind it.
 //
 // Compiled as C++ (two vtables, ctor/dtor pair, MSVC EH frames). The class is
 // C++-only; C consumers see the opaque typedef plus the C-linkage free
@@ -136,6 +137,7 @@ const char* dwGuiScreen_GetCheatCode(int idx);
 
 struct dwAnim;   // Dw/dwAnim.h (tutorial FLC widget)
 struct dwImage;  // Dw/dwImage.h (background/snapshot images)
+struct stdBitmap; // General/stdBitmap.h (HD menu plate; OpenJKDF2)
 
 struct dwGuiScreen : dwWidget, dwSegment
 {
@@ -190,6 +192,12 @@ struct dwGuiScreen : dwWidget, dwSegment
     uint8_t cheatIndex;         // 0xb8: ring index into cheatBuffer
     char cheatBuffer[0xf];      // 0xb9: typed cheat-code ring (NUL-rolled)
     // (binary sizeof 0xc8)
+
+    // OpenJKDF2 additions (not binary fields). pHdBackground is the sidecar
+    // PNG for the first BACKGROUND file, or NULL. bAllowHdMenu is 0 on the
+    // live mission screen so a full-window plate cannot cover the 3D view.
+    stdBitmap* pHdBackground;
+    uint8_t bAllowHdMenu;
 
     // pName = screen name (scriptName becomes "<pName>.cmp" when non-empty);
     // pBgSrc = optional source image copied into pBgImage (8bpp display: a

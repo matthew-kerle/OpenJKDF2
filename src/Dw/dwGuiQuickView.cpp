@@ -193,10 +193,9 @@ void dwGuiQuickView::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 {
     this->dwGui3DView::Draw(pDestBits, pClipRect); // camera bring-up (binary CALL)
 
-    // Added: software-renderer bracket (shared — without it the geometry takes
-    // the GL path and the preview renders nothing).
+    dwGui3DView_PunchHwHole(pDestBits, pClipRect);
     int swSavedAccel = 0;
-    rdCanvas* pSwCanvas = dwGui3DView_BeginSwRender(&swSavedAccel);
+    rdCanvas* pSwCanvas = dwGui3DView_BeginViewRender(&swSavedAccel);
     rdSetGeometryMode(4);
 
     // Own droid list, or the live workspace when ours is empty.
@@ -209,7 +208,7 @@ void dwGuiQuickView::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (pNode->partType == DW_PARTTYPE_NONE || pNode->pAttachSlot == NULL)
             pNode->Draw();
     }
-    dwGui3DView_EndSwRender(pSwCanvas, swSavedAccel);
+    dwGui3DView_EndViewRender(pSwCanvas, swSavedAccel);
 }
 
 // (Ghidra: dwGuiQuickView_LayoutNodes).

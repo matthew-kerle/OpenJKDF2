@@ -10,6 +10,10 @@
 #include "Engine/rdroid.h"
 #include "Main/jkGame.h"
 #include "Gui/jkGUIRend.h"
+#ifdef PLATFORM_DROIDWORKS
+#include "Dw/dwHdMenu.h"
+#include "Dw/dwHdUi.h"
+#endif
 #include "World/jkPlayer.h"
 #include "General/stdBitmap.h"
 #include "stdPlatform.h"
@@ -221,6 +225,10 @@ typedef struct std3DVBufferComposite
     rdRect dstRect;
     rdRect srcRect;
     int bValid;
+    // DroidWorks sub-views render a widget-sized FBO, then place that whole
+    // texture at the canvas rect. The source VBuffer is the full back buffer,
+    // so UVs must not be taken from srcRect / buffer size.
+    int bSampleFullTexture;
 } std3DVBufferComposite;
 
 static std3DFramebuffer std3D_offscreenFb;
@@ -229,6 +237,7 @@ static rdCanvas* std3D_pOffscreenCanvas = NULL;
 static int32_t std3D_offscreenCanvasW = 0;
 static int32_t std3D_offscreenCanvasH = 0;
 static std3DVBufferComposite std3D_menuOffscreenComposite = {0};
+static int std3D_bSubviewCompositeReady = 0;
 
 static void std3D_ResolveOffscreenFb(std3DFramebuffer* pFb, int32_t logicalW);
 
@@ -937,6 +946,7 @@ void std3D_RecordVBufferComposite(tVBuffer* pDst, tVBuffer* pSrc, int dstX, int 
     std3D_menuOffscreenComposite.dstRect.height = pSrcRect->height;
     std3D_menuOffscreenComposite.srcRect = *pSrcRect;
     std3D_menuOffscreenComposite.bValid = 1;
+    std3D_menuOffscreenComposite.bSampleFullTexture = 0;
 }
 
 void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRect)
@@ -958,6 +968,33 @@ void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRe
     {
         memset(&std3D_menuOffscreenComposite, 0, sizeof(std3D_menuOffscreenComposite));
     }
+}
+
+int std3D_ConsumeOffscreenSubview(void)
+{
+    int ready = std3D_bSubviewCompositeReady;
+    std3D_bSubviewCompositeReady = 0;
+    return ready;
+}
+
+void std3D_RecordOffscreenSubview(tVBuffer* pSrc, int dstX, int dstY, int w, int h)
+{
+    rdRect src;
+    if (!pSrc || w <= 0 || h <= 0)
+        return;
+    src.x = 0;
+    src.y = 0;
+    src.width = w;
+    src.height = h;
+    std3D_RecordVBufferComposite(&Video_menuBuffer, pSrc, dstX, dstY, &src);
+    std3D_menuOffscreenComposite.bSampleFullTexture = 1;
+}
+
+void std3D_ClearOffscreenSubview(void)
+{
+    if (!std3D_menuOffscreenComposite.bSampleFullTexture)
+        return;
+    memset(&std3D_menuOffscreenComposite, 0, sizeof(std3D_menuOffscreenComposite));
 }
 
 void std3D_FreeResources()
@@ -1294,6 +1331,7 @@ int std3D_EndScene()
         if (std3D_offscreenFb.characterPreviewReady && std3D_pOffscreenCanvas->pVBuffer)
             std3D_pOffscreenCanvas->pVBuffer->usageFlags |= STDVBUFFER_USAGE_OFFSCREEN_3D;
 #endif
+        std3D_bSubviewCompositeReady = std3D_offscreenFb.characterPreviewReady ? 1 : 0;
         std3D_pFb = std3D_pSavedFb ? std3D_pSavedFb : &std3D_framebuffers[0];
         std3D_pSavedFb = NULL;
     }
@@ -1878,10 +1916,14 @@ void std3D_DrawMenu()
         glUniform1i(programMenu_uniform_rgbaMode, 1);
 #ifdef STD3D_SUPPORTS_HD_ASSETS
     jkGuiRend_EmitMenuBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdMenu_EmitBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+    dwHdUi_EmitImages(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#endif
     std3D_FlushMenuRgbaBatch(&rgbaBatch);
 #endif
-    // DroidWorks HD movie under the 8-bit overlay. Index 0 of that overlay is
-    // discarded by the menu shader, so only the crawl text covers the picture.
+    // HD movie above the menu plates, under the 8-bit overlay. Index 0 of that
+    // overlay is discarded, so only the crawl text covers the picture.
     std3D_EmitLatchedMovieQuad(presentW, presentH, &rgbaBatch);
 
     // 2. Offscreen 3D sub-canvas composite (e.g. multiplayer character preview)
@@ -1903,6 +1945,13 @@ void std3D_DrawMenu()
         float v0 = 1.0f - ((float)std3D_menuOffscreenComposite.srcRect.y / srcH);
         float u1 = (float)(std3D_menuOffscreenComposite.srcRect.x + std3D_menuOffscreenComposite.srcRect.width) / srcW;
         float v1 = 1.0f - ((float)(std3D_menuOffscreenComposite.srcRect.y + std3D_menuOffscreenComposite.srcRect.height) / srcH);
+        if (std3D_menuOffscreenComposite.bSampleFullTexture)
+        {
+            u0 = 0.0f;
+            v0 = 1.0f;
+            u1 = 1.0f;
+            v1 = 0.0f;
+        }
 
         flex_t menuX, menuY, menuW, menuH;
         Video_GetMenuViewport(presentW, presentH, &menuX, &menuY, &menuW, &menuH);
@@ -1964,6 +2013,9 @@ void std3D_DrawMenu()
     rgbaBatch.curTex = 0;
     rgbaBatch.quadCount = 0;
     jkGuiRend_EmitPngFontGlyphs(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitText(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#endif
     std3D_FlushMenuRgbaBatch(&rgbaBatch);
 #endif
     if (programMenu_uniform_rgbaMode >= 0)

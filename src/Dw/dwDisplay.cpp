@@ -73,6 +73,15 @@ dwDirtyRect* dwDisplay_pDirtyList = NULL;
 tVBuffer* dwDisplay_pBackVBuf = NULL;      // binary: the unnamed tVBuffer
 tVBuffer* dwDisplay_pFrontVBuf = NULL;     // binary: the unnamed tVBuffer
 
+// Hardware sub-view queued by this frame's 3D draw, committed in Present
+// after the back->front copy (that copy would otherwise replace it).
+static int dwDisplay_bHwPending = 0;
+static tVBuffer* dwDisplay_pHwSrc = NULL;
+static int dwDisplay_hwX = 0;
+static int dwDisplay_hwY = 0;
+static int dwDisplay_hwW = 0;
+static int dwDisplay_hwH = 0;
+
 // DW's 10-entry display gamma table (binary: DAT_00529fb8; verified
 // byte-identical to the engine's own table in src/Win95/Video.c).
 static flex_d_t dwDisplay_aGammaTable[10] = {
@@ -106,8 +115,34 @@ void dwDisplay_Startup()
     dwDisplay_pSwBuffer = NULL;
     dwDisplay_pBackVBuf = NULL;
     dwDisplay_pFrontVBuf = NULL;
+    dwDisplay_bHwPending = 0;
+    dwDisplay_pHwSrc = NULL;
+    dwDisplay_hwX = 0;
+    dwDisplay_hwY = 0;
+    dwDisplay_hwW = 0;
+    dwDisplay_hwH = 0;
 
     dwDisplay_InitDirtyList();
+}
+
+void dwDisplay_QueueHwComposite(tVBuffer* pSrc, int x, int y, int w, int h)
+{
+    // Consume even when the rect is unusable, so a stale ready bit cannot
+    // attach to a later software frame.
+    int ready = std3D_ConsumeOffscreenSubview();
+    if (!ready || !pSrc || w < 1 || h < 1)
+        return;
+    dwDisplay_bHwPending = 1;
+    dwDisplay_pHwSrc = pSrc;
+    dwDisplay_hwX = x;
+    dwDisplay_hwY = y;
+    dwDisplay_hwW = w;
+    dwDisplay_hwH = h;
+}
+
+int dwDisplay_HwCompositePending(void)
+{
+    return dwDisplay_bHwPending;
 }
 
 void dwDisplay_InitDirtyList()
@@ -455,10 +490,28 @@ void dwDisplay_Present(void)
         dwCursor_prevRect.height = rect.height;
     }
 
+#ifdef NO_JK_MMAP
+    // A previous hardware pass marked the whole back buffer as an offscreen
+    // source. Without a new sub-view this frame, that flag would make the
+    // full copy below record the last FBO across the entire menu.
+    if (!dwDisplay_bHwPending && dwDisplay_pBackVBuf)
+        dwDisplay_pBackVBuf->usageFlags &= ~STDVBUFFER_USAGE_OFFSCREEN_3D;
+#endif
+
     stdDisplay_VBufferCopy(dwDisplay_pFrontVBuf, dwDisplay_pBackVBuf, 0, 0, NULL, 0);
 
     if (dwCursor_bPrevValid)
         dwCursor_RestoreUnder(&rect);
+
+    if (dwDisplay_bHwPending)
+    {
+        std3D_RecordOffscreenSubview(dwDisplay_pHwSrc, dwDisplay_hwX, dwDisplay_hwY, dwDisplay_hwW, dwDisplay_hwH);
+        dwDisplay_bHwPending = 0;
+    }
+    else
+    {
+        std3D_ClearOffscreenSubview();
+    }
 
     // Empty the dirty list BEFORE the flip. The accumulated rects were already
     // painted into the back buffer by this frame's Draw (dwSegment_Tick), so

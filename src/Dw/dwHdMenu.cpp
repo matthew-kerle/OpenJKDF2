@@ -61,8 +61,8 @@ static int dwHdMenu_BaseName(const char* pFile, char* pBase, int baseChars)
     return i > 0;
 }
 
-// root + "/" + rel + "/" + base + ".png", with '\\' normalized to '/'.
-static int dwHdMenu_Join(char* pDst, int dstChars, const char* pRoot, const char* pRel, const char* pBase)
+// root + "/" + rel + "/" + base + suffix, with '\\' normalized to '/'.
+static int dwHdMenu_Join(char* pDst, int dstChars, const char* pRoot, const char* pRel, const char* pBase, const char* pSuffix)
 {
     int n = 0;
 
@@ -99,7 +99,9 @@ static int dwHdMenu_Join(char* pDst, int dstChars, const char* pRoot, const char
             return 0;
         pDst[n++] = *p;
     }
-    for (const char* p = ".png"; *p; p++)
+    if (!pSuffix || !pSuffix[0])
+        pSuffix = ".png";
+    for (const char* p = pSuffix; *p; p++)
     {
         if (n >= dstChars - 1)
             return 0;
@@ -109,12 +111,12 @@ static int dwHdMenu_Join(char* pDst, int dstChars, const char* pRoot, const char
     return 1;
 }
 
-static int dwHdMenu_TryPath(const char* pRoot, const char* pRel, const char* pBase, char* pOut, int outChars)
+static int dwHdMenu_TryPath(const char* pRoot, const char* pRel, const char* pBase, const char* pSuffix, char* pOut, int outChars)
 {
     char path[512];
     FILE* fp;
 
-    if (!dwHdMenu_Join(path, (int)sizeof(path), pRoot, pRel, pBase))
+    if (!dwHdMenu_Join(path, (int)sizeof(path), pRoot, pRel, pBase, pSuffix))
         return 0;
     fp = fcaseopen(path, "rb");
     if (!fp)
@@ -128,14 +130,17 @@ static int dwHdMenu_TryPath(const char* pRoot, const char* pRel, const char* pBa
     return 1;
 }
 
-extern "C" int dwHdMenu_ResolvePath(const char* pBackgroundFile, char* outPath, int outPathChars)
+extern "C" int dwHdMenu_ResolvePathIn(const char* pFile, const char* const* pRelDirs, int nDirs,
+    const char* pSuffix, char* outPath, int outPathChars)
 {
     char base[256];
     const dwString* roots[3];
 
     if (outPath && outPathChars > 0)
         outPath[0] = '\0';
-    if (!dwHdMenu_BaseName(pBackgroundFile, base, (int)sizeof(base)))
+    if (!pRelDirs || nDirs < 1)
+        return 0;
+    if (!dwHdMenu_BaseName(pFile, base, (int)sizeof(base)))
         return 0;
 
     roots[0] = &dwCore_installPath;
@@ -147,13 +152,22 @@ extern "C" int dwHdMenu_ResolvePath(const char* pBackgroundFile, char* outPath, 
         const char* pRoot = roots[r]->pBuffer;
         if (!pRoot || !pRoot[0])
             continue;
-        for (int i = 0; i < (int)(sizeof(dwHdMenu_aRelDirs) / sizeof(dwHdMenu_aRelDirs[0])); i++)
+        for (int i = 0; i < nDirs; i++)
         {
-            if (dwHdMenu_TryPath(pRoot, dwHdMenu_aRelDirs[i], base, outPath, outPathChars))
+            if (!pRelDirs[i] || !pRelDirs[i][0])
+                continue;
+            if (dwHdMenu_TryPath(pRoot, pRelDirs[i], base, pSuffix, outPath, outPathChars))
                 return 1;
         }
     }
     return 0;
+}
+
+extern "C" int dwHdMenu_ResolvePath(const char* pBackgroundFile, char* outPath, int outPathChars)
+{
+    return dwHdMenu_ResolvePathIn(pBackgroundFile, dwHdMenu_aRelDirs,
+        (int)(sizeof(dwHdMenu_aRelDirs) / sizeof(dwHdMenu_aRelDirs[0])),
+        ".png", outPath, outPathChars);
 }
 
 extern "C" stdBitmap* dwHdMenu_LoadForBackground(const char* pBackgroundFile)

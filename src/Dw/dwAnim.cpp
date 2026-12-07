@@ -23,6 +23,7 @@
 
 #include "Dw/dwFlic.h"
 #include "Dw/dwGuiHypText.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 
 #include "jk.h"
@@ -239,7 +240,7 @@ void dwAnim::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         return;                 // paFrames unguarded (crash if loading failed)
     pImg = this->paFrames[this->curFrame];
     if (pImg != NULL)
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
 }
 
 // (dwAnim_Play — non-virtual overload; the +0x48 virtual slot keeps
@@ -487,8 +488,8 @@ void dwGuiAnimView::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (this->pImage != NULL)
         {
             // Still image at the GROUP rect origin.
-            this->pImage->Blit(pDestBits, this->dwWidgetGroup::left,
-                               this->dwWidgetGroup::top, pClipRect); // vtbl +0x04
+            dwHdUi_Blit(this->pImage, pDestBits, this->dwWidgetGroup::left,
+                        this->dwWidgetGroup::top, pClipRect); // vtbl +0x04
         }
         if (this->pAnimPlayer != NULL)
         {

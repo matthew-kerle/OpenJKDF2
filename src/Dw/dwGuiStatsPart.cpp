@@ -8,6 +8,7 @@
 // No module statics — no dwGuiStatsPart_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiStatsPart.h"
+#include "Dw/dwHdUi.h"
 
 #include "Dw/dwPart.h"      // dwPart fields (displayName/desc/materials/mass/...)
 #include "Dw/dwImageDraw.h" // dwImageDraw_Line
@@ -322,7 +323,7 @@ void dwGuiPartImage::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     if (this->pAnim == NULL)
     {
         if (this->pPart != NULL && this->pPart->pImage != NULL)
-            this->pPart->pImage->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+            dwHdUi_Blit(this->pPart->pImage, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
     }
     else
     {

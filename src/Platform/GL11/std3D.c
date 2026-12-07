@@ -48,6 +48,7 @@
 #include "Gui/jkGUIRend.h"
 #ifdef PLATFORM_DROIDWORKS
 #include "Dw/dwHdMenu.h"
+#include "Dw/dwHdUi.h"
 #endif
 #include "World/jkPlayer.h"
 #include "General/stdBitmap.h"
@@ -993,6 +994,9 @@ void std3D_DrawMenu()
     jkGuiRend_EmitMenuBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
 #ifdef PLATFORM_DROIDWORKS
     dwHdMenu_EmitBackground(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitImages(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#endif
 #endif
 #endif
 
@@ -1010,6 +1014,9 @@ void std3D_DrawMenu()
     glDisable(GL_ALPHA_TEST);
     lastRgbaTex = (GLuint)~0u;
     jkGuiRend_EmitPngFontGlyphs(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitText(dw, dh, std3D_EmitMenuRgbaQuadCb, &lastRgbaTex);
+#endif
 #endif
 
     // Composite the accumulated HUD/UI overlay on top of the menu/scene.

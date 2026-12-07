@@ -12,6 +12,7 @@
 #include "Gui/jkGUIRend.h"
 #ifdef PLATFORM_DROIDWORKS
 #include "Dw/dwHdMenu.h"
+#include "Dw/dwHdUi.h"
 #endif
 #include "World/jkPlayer.h"
 #include "General/stdBitmap.h"
@@ -1787,6 +1788,9 @@ void std3D_DrawMenu()
     jkGuiRend_EmitMenuBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
 #ifdef PLATFORM_DROIDWORKS
     dwHdMenu_EmitBackground(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitImages(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#endif
 #endif
     std3D_FlushMenuRgbaBatch(&rgbaBatch);
 #endif
@@ -1878,6 +1882,9 @@ void std3D_DrawMenu()
     rgbaBatch.curTex = 0;
     rgbaBatch.quadCount = 0;
     jkGuiRend_EmitPngFontGlyphs(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#ifdef PLATFORM_DROIDWORKS
+    dwHdUi_EmitText(presentW, presentH, std3D_EmitMenuRgbaQuadCb, &rgbaBatch);
+#endif
     std3D_FlushMenuRgbaBatch(&rgbaBatch);
 #endif
     if (programMenu_uniform_rgbaMode >= 0)

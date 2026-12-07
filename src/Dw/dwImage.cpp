@@ -21,6 +21,7 @@
 // in dwImage_Blit/dwImage_BlitColorMap).
 
 #include "Dw/dwImage.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/stdBitmapRle2.h" // stdBitmapRle2_LoadFile8 / stdBitmapRle2_LoadFile16 (P8)
 
 #include "stdPlatform.h"
@@ -265,6 +266,7 @@ dwImage::dwImage()
 // dwImage_vtbl). Trivial.
 dwImage::~dwImage()
 {
+    dwHdUi_ForgetImage(this);
 }
 
 // Draw this image into the locked destination bits at (x, y), clipped to the

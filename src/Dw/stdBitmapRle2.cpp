@@ -18,6 +18,7 @@
 // binary; the loaders inline `operator new` + the ctors).
 
 #include "Dw/stdBitmapRle2.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwImageVBuf.h"
 #include "Dw/dwString.h"
@@ -770,6 +771,8 @@ extern "C" dwImage* stdBitmapRle2_LoadFile8(char* pFilePath, int bForceDecompres
 
     if (pResult == NULL)
         stdPlatform_Printf("Error opening image: %s\n", pFilePath); // binary: jk_logtofile
+    else
+        dwHdUi_NoteImage(pResult, pFilePath);
     return pResult;
 }
 
@@ -787,7 +790,9 @@ extern "C" dwImage* stdBitmapRle2_LoadFile16(char* pFilePath)
     if (pSrc)
     {
         dwImage* pResult = dwImageVBuf_NewFromImage(pSrc, (uint8_t)displayBpp);
-        dwImage_Delete(pSrc); // free the temporary 8bpp image
+        dwImage_Delete(pSrc); // free the temporary 8bpp image (drops its HD note)
+        if (pResult)
+            dwHdUi_NoteImage(pResult, pFilePath);
         return pResult;
     }
     return NULL;

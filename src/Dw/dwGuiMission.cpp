@@ -40,6 +40,7 @@
 #include "Dw/stdBitmapRle2.h"  // stdBitmapRle2_LoadFile16 (dwGuiBriefText caption images)
 #include "Dw/dwImageDraw.h"    // dwImageDraw_ShadeRect
 #include "Dw/dwHdMenu.h"       // restore the 8-bit plate under HD punch holes
+#include "Dw/dwHdUi.h"
 #include "Dw/dwDisplay.h"      // dwDisplay_pScreenImage/AddDirtyRect
 #include "Dw/dwCursor.h"       // dwCursor_SetCursor/dwCursor_curIdx
 #include "Dw/dwSound.h"        // dwSound_* C shims + dwSound_pManager methods
@@ -617,7 +618,7 @@ void dwGuiBriefText::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 
     if (this->state == 2) // fully revealed: plain blit at the widget origin
     {
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
         return;
     }
 
@@ -633,7 +634,7 @@ void dwGuiBriefText::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     // fall back to a plain (clipped) blit instead of memcpy'ing from NULL.
     if (pPixels == NULL)
     {
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
         return;
     }
 

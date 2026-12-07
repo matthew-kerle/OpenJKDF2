@@ -24,6 +24,7 @@
 // No module statics — no dwGuiTextMisc_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiTextMisc.h"
+#include "Dw/dwHdUi.h"
 
 #include "Dw/dwColormap.h"
 #include "Dw/dwImageDraw.h"
@@ -84,7 +85,7 @@ void dwGuiTextPopup::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     if (this->bHot != 0)
         pImg = this->pImagePressed;
     if (pImg != NULL)
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
 
     if (this->bChecked == 0 && this->bHot == 0)
         return;

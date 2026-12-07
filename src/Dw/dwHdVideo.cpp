@@ -180,9 +180,10 @@ extern "C" int dwHdVideo_IsOpen(void)
     return 0;
 }
 
-extern "C" int dwHdVideo_Frame(uint32_t frameIndex, const uint8_t** outBgra, int* outW, int* outH)
+extern "C" int dwHdVideo_Frame(uint32_t frameIndex, uint32_t sanFrameCount, const uint8_t** outBgra, int* outW, int* outH)
 {
     (void)frameIndex;
+    (void)sanFrameCount;
     if (outBgra)
         *outBgra = NULL;
     if (outW)

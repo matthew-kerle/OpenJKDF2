@@ -5,9 +5,19 @@
 //
 // The .san stays open for audio, the segment clock, pause, and ESC skip.
 // When <data root>/hd/movies/<basename>.mp4 (or mods/hd/movies/...) opens,
-// its picture replaces the libsmusher frame. Frame N of the mp4 is frame N
-// of the .san (constant 15 fps; frame 0 is the blank start frame). The mp4
-// audio is ignored. Any failure leaves the .san picture in place.
+// its picture replaces the libsmusher frame. The mp4 audio is ignored. Any
+// failure leaves the .san picture in place.
+//
+// Frame numbers: the .san's frame 0 is a blank priming frame. A sidecar with
+// the same frame count is indexed directly (mp4 frame N == .san frame N).
+// A sidecar with exactly one fewer frame, such as Lllogo.mp4 (75) next to
+// Lllogo.san (76), skipped that blank frame: .san frame 0 and 1 both show
+// mp4 frame 0, and .san frame N shows mp4 frame N-1. An index past the last
+// mp4 frame holds the last one instead of dropping back to the .san picture.
+//
+// This header is the C boundary for the ObjC decoder. It includes only
+// stdint.h. dwHdVideo.mm must not include engine headers (types.h's
+// `typedef int BOOL` clashes with objc.h's `typedef bool BOOL`).
 //
 // macOS decodes with AVFoundation (dwHdVideo.mm). Every other build compiles
 // the stub in dwHdVideo.cpp, which reports the decoder as not available.
@@ -38,12 +48,13 @@ void dwHdVideo_Close(void);
 // 1 after a successful Open until Close.
 int dwHdVideo_IsOpen(void);
 
-// Copy frame frameIndex (0-based, the same index as lecSmush_frameNum) into
-// a tightly packed BGRA buffer owned by the decoder. *outBgra stays valid
-// until the next Frame, Open, or Close. Reading past the end, or a decode
-// error, returns 0. A frame index behind the one last returned reopens the
-// reader and scans forward again.
-int dwHdVideo_Frame(uint32_t frameIndex, const uint8_t** outBgra, int* outW, int* outH);
+// Copy the picture for .san frame frameIndex (lecSmush_frameNum) into a
+// tightly packed BGRA buffer owned by the decoder. sanFrameCount is
+// smush_num_frames, used for the N vs N-1 mapping described above.
+// *outBgra stays valid until the next Frame, Open, or Close. A frame index
+// behind the one last returned reopens the reader and scans forward again.
+// Returns 0 only when no picture can be produced.
+int dwHdVideo_Frame(uint32_t frameIndex, uint32_t sanFrameCount, const uint8_t** outBgra, int* outW, int* outH);
 
 #ifdef __cplusplus
 }

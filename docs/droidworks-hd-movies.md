@@ -29,8 +29,11 @@ mods/hd/movies/wstart.mp4
 - Aspect: 4:3, so the picture sits in the same letterbox as the 640×480 screen. 1920×1440 is a good size.
 - Pixel aspect: square
 - Store the frames upright. Do not rely on a rotation flag in the file.
-- Frame 0 is the blank frame at the start of the `.san`. Frame 1 is the first real picture, and so on. The player shows mp4 frame N when libsmusher is on frame N.
 - Audio in the mp4 is ignored. Leave it out.
+
+The `.san` frame 0 is a blank priming frame. If the mp4 has the same number of frames, frame N of the mp4 is frame N of the `.san`, including that blank frame.
+
+If the mp4 has exactly one fewer frame, it does not include the blank frame. `Lllogo.san` has 76 frames and `Lllogo.mp4` has 75. In that case `.san` frames 0 and 1 both show mp4 frame 0, and `.san` frame N shows mp4 frame N−1. A request past the last mp4 frame holds the last frame instead of switching back to the `.san` picture.
 
 ```
 ffmpeg -i source.mov -an -c:v libx264 -pix_fmt yuv420p -r 15 -vsync cfr -vf scale=1920:1440,setsar=1 hd/movies/JawaOut.mp4

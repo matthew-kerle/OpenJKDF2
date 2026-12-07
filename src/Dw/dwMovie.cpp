@@ -474,7 +474,8 @@ void dwSmushSeg::Update()
         dwMovie_smushH = smush_video_height(dwMovie_pSmush);
         dwMovie_SmushSetPalette();
 
-        // HD picture, indexed by the same frame the .san just decoded.
+        // HD picture for this .san frame. dwHdVideo_Frame maps the index when
+        // the mp4 has one fewer frame than the .san (the blank priming frame).
         // A miss (no GL yet, software renderer, or a bad frame) keeps the
         // .san blit. A hard failure drops the sidecar for the rest of the movie.
         dwMovie_bHdPicture = 0;
@@ -489,7 +490,7 @@ void dwSmushSeg::Update()
                 stdPlatform_Printf("OpenJKDF2: DW HD movie picture unavailable; using .san\n");
                 dwMovie_DropHd();
             }
-            else if (dwHdVideo_Frame(lecSmush_frameNum, &pBgra, &hdW, &hdH)
+            else if (dwHdVideo_Frame(lecSmush_frameNum, numFrames, &pBgra, &hdW, &hdH)
                 && std3D_DrawMovieFrame(pBgra, hdW, hdH))
             {
                 dwMovie_bHdPicture = 1;

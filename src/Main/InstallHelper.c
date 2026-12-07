@@ -54,7 +54,9 @@ const char* aRequiredAssetsMots[] = {
 
 const size_t aRequiredAssetsMots_len = sizeof(aRequiredAssetsMots) / sizeof(const char*);
 
-// TODO: Investigate full minimum assets
+// DroidWorks archives. The VFS table spells these "*.GOB" (see dwInits.cpp);
+// installs on disk use "dwCD.gob", "dwHD.gob", "dwMin.gob", "dwStream.gob".
+// InstallHelper_DwAssetExists accepts either extension spelling.
 const char* aRequiredAssetsDroidworks[] = {
     "dwCD.GOB",
     "dwHD.GOB",
@@ -242,8 +244,9 @@ int InstallHelper_CopyFileDisk(const char* pFolder, const char* pName)
 Summary of local data override priorities:
 
 Linux:
- - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat) trumps everything, even if files don't exist.
+ - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat, OPENDROIDWORKS_ROOT for DroidWorks) trumps everything, even if files don't exist.
  - If $CWD/resource/jk_.cd exists, the cwd will be used.
+ - If it does not, and DroidWorks gobs are in the cwd or ~/.local/share/OpenJKDF2/opendroidworks, DroidWorks mode is selected.
 
  - if XDG_DATA_HOME is set:
     - $XDG_DATA_HOME/openjkdf2/resource/jk_.cd (legacy)
@@ -253,8 +256,11 @@ Linux:
  - ~/.local/share/OpenJKDF2/openjkdf2/resource/jk_.cd (install default)
 
 macOS:
- - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat) trumps everything, even if files don't exist.
- - If OpenJKDF2.app/../resource/jk_.cd exists, assets will be loaded relative to the app bundle.
+ - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat, OPENDROIDWORKS_ROOT for DroidWorks) trumps everything, even if files don't exist.
+ - Working directory is the folder that contains the .app (OpenJKDF2.app/../), not a directory inside the bundle.
+ - If that folder has resource/jk_.cd, JK/MotS assets load from there.
+ - If it has no JK/MotS cd marker but has a DroidWorks archive (dwCD.gob or dwCD.GOB, and the same for dwHD/dwMin/dwStream), DroidWorks mode is selected. The asset check still requires the full set.
+ - Otherwise ~/Library/Application Support/OpenJKDF2/opendroidworks/ is checked the same way.
 
  - if XDG_DATA_HOME is set:
     - $XDG_DATA_HOME/openjkdf2/resource/jk_.cd (legacy)
@@ -264,8 +270,9 @@ macOS:
  - ~/Library/Application Support/OpenJKDF2/openjkdf2/resource/jk_.cd (install default)
 
 Windows:
- - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat) trumps everything, even if files don't exist.
+ - OPENJKDF2_ROOT (OPENJKMOTS_ROOT for motsCompat, OPENDROIDWORKS_ROOT for DroidWorks) trumps everything, even if files don't exist.
  - If $CWD/resource/jk_.cd exists, assets will be loaded relative to the EXE.
+ - If it does not, and DroidWorks gobs are in the cwd or %AppData%\OpenJKDF2\opendroidworks, DroidWorks mode is selected.
 
  - %APPDATA\local\openjkdf2\resource\jk_.cd (legacy)
  - %APPDATA\OpenJKDF2\openjkdf2\resource\jk_.cd (install default)
@@ -1178,7 +1185,9 @@ int InstallHelper_AttemptInstall()
 
     if (buttonid == -1 || buttonid == 1) return 0;
 
-    if (Main_bMotsCompat)
+    if (Main_bDroidWorks)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "OpenJKDF2 Install Helper", "Please select your existing DroidWorks installation.", NULL);
+    else if (Main_bMotsCompat)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "OpenJKDF2 Install Helper", "Please select your existing JKMOTS installation, or an install disk mount.", NULL);
     else
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "OpenJKDF2 Install Helper", "Please select your existing JKDF2 installation, or an install disk mount.", NULL);
@@ -1220,6 +1229,299 @@ int InstallHelper_AttemptInstall()
 #endif // TARGET_IOS
 }
 
+// True when pPath exists. For DroidWorks "*.GOB" names, also try the
+// lowercase ".gob" spelling used by the retail install (and the reverse).
+// util_FileExists goes through fcaseopen, which folds case on POSIX; the
+// second probe covers a case-sensitive open that does not.
+static int InstallHelper_DwAssetExists(const char* pPath)
+{
+    char alt[1024];
+    const char* dot;
+    size_t base;
+    int extUpper;
+
+    if (!pPath || !pPath[0]) {
+        return 0;
+    }
+    if (util_FileExists(pPath)) {
+        return 1;
+    }
+
+    dot = strrchr(pPath, '.');
+    if (!dot) {
+        return 0;
+    }
+    if (!((dot[1] == 'g' || dot[1] == 'G')
+        && (dot[2] == 'o' || dot[2] == 'O')
+        && (dot[3] == 'b' || dot[3] == 'B')
+        && dot[4] == 0)) {
+        return 0;
+    }
+
+    base = (size_t)(dot - pPath);
+    if (base + 5 >= sizeof(alt)) {
+        return 0;
+    }
+    memcpy(alt, pPath, base);
+    extUpper = (dot[1] >= 'A' && dot[1] <= 'Z');
+    alt[base] = '.';
+    alt[base + 1] = extUpper ? 'g' : 'G';
+    alt[base + 2] = extUpper ? 'o' : 'O';
+    alt[base + 3] = extUpper ? 'b' : 'B';
+    alt[base + 4] = 0;
+    if (!strcmp(alt, pPath)) {
+        return 0;
+    }
+    return util_FileExists(alt);
+}
+
+static int InstallHelper_RequiredAssetExists(const char* pPath)
+{
+#ifdef PLATFORM_DROIDWORKS
+    if (Main_bDroidWorks) {
+        return InstallHelper_DwAssetExists(pPath);
+    }
+#endif
+    return util_FileExists(pPath);
+}
+
+#ifdef PLATFORM_DROIDWORKS
+static void InstallHelper_JoinPath(char* out, size_t outSz, const char* dir, const char* rel)
+{
+    size_t n;
+    int hasSep;
+
+    if (!dir || !dir[0]) {
+        snprintf(out, outSz, "%s", rel ? rel : "");
+        return;
+    }
+    n = strlen(dir);
+    hasSep = (dir[n - 1] == '/' || dir[n - 1] == '\\');
+    if (hasSep) {
+        snprintf(out, outSz, "%s%s", dir, rel ? rel : "");
+    }
+    else {
+#ifdef WIN32
+        snprintf(out, outSz, "%s\\%s", dir, rel ? rel : "");
+#else
+        snprintf(out, outSz, "%s/%s", dir, rel ? rel : "");
+#endif
+    }
+}
+
+// How many of the DroidWorks archives exist in dir (NULL / "" = cwd).
+// One archive is enough to identify a DroidWorks tree; the asset dialog
+// still requires the full list.
+static int InstallHelper_CountDroidworksAssets(const char* dir)
+{
+    int n = 0;
+    size_t i;
+
+    for (i = 0; i < aRequiredAssetsDroidworks_len; i++) {
+        char full[1024];
+        InstallHelper_JoinPath(full, sizeof(full), dir, aRequiredAssetsDroidworks[i]);
+        if (InstallHelper_DwAssetExists(full)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static int InstallHelper_ChdirIfHasDroidworks(const char* dir)
+{
+    if (!dir || !dir[0]) {
+        return 0;
+    }
+    if (InstallHelper_CountDroidworksAssets(dir) <= 0) {
+        return 0;
+    }
+    if (chdir(dir) != 0) {
+        return 0;
+    }
+    stdPlatform_Printf("Using DroidWorks data directory: %s\n", dir);
+    return 1;
+}
+
+// App-support locations for an opendroidworks install. Does not create
+// directories: a Jedi Knight launch with no cd marker must not mkdir a
+// DroidWorks folder on the way to the JK install dialog.
+#if defined(MACOS) || defined(LINUX)
+static void InstallHelper_ExpandHome(const char* in, char* out, size_t outSz)
+{
+    const char* home;
+    const char* rest;
+
+    if (!in) {
+        if (outSz) {
+            out[0] = 0;
+        }
+        return;
+    }
+    if (in[0] != '~') {
+        snprintf(out, outSz, "%s", in);
+        return;
+    }
+
+    home = getenv("HOME");
+#if defined(LINUX) || defined(MACOS)
+    if (!home) {
+        struct passwd* pw = getpwuid(getuid());
+        if (pw) {
+            home = pw->pw_dir;
+        }
+    }
+#endif
+    rest = in + 1;
+    if (*rest == '/' || *rest == '\\') {
+        rest++;
+    }
+    if (!home) {
+        snprintf(out, outSz, "%s", in);
+        return;
+    }
+    snprintf(out, outSz, "%s/%s", home, rest);
+}
+#endif // MACOS || LINUX
+
+static int InstallHelper_ChdirDroidworksSupport(void)
+{
+#if defined(MACOS) || defined(LINUX)
+    char path[1024];
+    char expanded[1024];
+    const char* home = getenv("HOME");
+    const char* xdg = getenv("XDG_DATA_HOME");
+
+    if (!home) {
+        struct passwd* pw = getpwuid(getuid());
+        if (pw) {
+            home = pw->pw_dir;
+        }
+    }
+
+    if (xdg && xdg[0]) {
+        InstallHelper_ExpandHome(xdg, expanded, sizeof(expanded));
+        snprintf(path, sizeof(path), "%s/opendroidworks", expanded);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+        snprintf(path, sizeof(path), "%s/OpenJKDF2/opendroidworks", expanded);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+    }
+
+    if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/.local/share/opendroidworks", home);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+        snprintf(path, sizeof(path), "%s/.local/share/OpenJKDF2/opendroidworks", home);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+#if defined(MACOS)
+        snprintf(path, sizeof(path), "%s/Library/Application Support/OpenJKDF2/opendroidworks", home);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+#endif
+    }
+    return 0;
+#elif defined(WIN32)
+    const char* appdata = getenv("AppData");
+    char path[1024];
+    if (appdata && appdata[0]) {
+        snprintf(path, sizeof(path), "%s\\OpenJKDF2\\opendroidworks", appdata);
+        if (InstallHelper_ChdirIfHasDroidworks(path)) {
+            return 1;
+        }
+    }
+    return 0;
+#else
+    return 0;
+#endif
+}
+#endif // PLATFORM_DROIDWORKS
+
+#if defined(MACOS)
+static int InstallHelper_EqI(const char* a, const char* b)
+{
+    while (*a && *b) {
+        char ca = *a++;
+        char cb = *b++;
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (char)(ca - 'A' + 'a');
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (char)(cb - 'A' + 'a');
+        }
+        if (ca != cb) {
+            return 0;
+        }
+    }
+    return *a == *b;
+}
+
+static int InstallHelper_EndsWithI(const char* s, const char* suffix)
+{
+    size_t ns = strlen(s);
+    size_t nsu = strlen(suffix);
+    if (ns < nsu) {
+        return 0;
+    }
+    return InstallHelper_EqI(s + (ns - nsu), suffix);
+}
+
+// SDL_GetBasePath() is the .app (Info.plist SDL_FILESYSTEM_BASE_DIR_TYPE=bundle)
+// or, when that key is not applied, Contents/Resources or Contents/MacOS.
+// One chdir("..") from those inner paths stays inside the bundle. Game data
+// lives next to the .app.
+static void InstallHelper_ChdirBesideMacBundle(void)
+{
+    const char* base_path = SDL_GetBasePath();
+    char path[1024];
+    size_t len;
+    int i;
+
+    if (!base_path || !base_path[0]) {
+        return;
+    }
+
+    strncpy(path, base_path, sizeof(path) - 1);
+    path[sizeof(path) - 1] = 0;
+    len = strlen(path);
+    while (len > 1 && path[len - 1] == '/') {
+        path[--len] = 0;
+    }
+
+    for (i = 0; i < 6; i++) {
+        char* slash = strrchr(path, '/');
+        const char* leaf = slash ? slash + 1 : path;
+        int inside = 0;
+
+        if (InstallHelper_EqI(leaf, "MacOS") || InstallHelper_EqI(leaf, "Contents") || InstallHelper_EqI(leaf, "Resources")) {
+            inside = 1;
+        }
+        else if (InstallHelper_EndsWithI(leaf, ".app")) {
+            inside = 1;
+        }
+        if (!inside) {
+            break;
+        }
+        if (!slash || slash == path) {
+            path[0] = '/';
+            path[1] = 0;
+            break;
+        }
+        *slash = 0;
+    }
+
+    if (chdir(path) == 0) {
+        stdPlatform_Printf("macOS working directory (beside app bundle): %s\n", path);
+    }
+}
+#endif // MACOS
+
 void InstallHelper_CheckRequiredAssets(int doInstall)
 {
 #ifdef OPENJKDF2_ENABLE_CAPTURE
@@ -1227,15 +1529,20 @@ void InstallHelper_CheckRequiredAssets(int doInstall)
 #endif
     const char* msg = "OpenJKDF2 is missing the following required assets:\n";
 
+#ifdef PLATFORM_DROIDWORKS
+    const char** paRequiredAssets = Main_bDroidWorks ? aRequiredAssetsDroidworks : Main_bMotsCompat ? aRequiredAssetsMots : aRequiredAssets;
+    size_t paRequiredAssets_len = Main_bDroidWorks ? aRequiredAssetsDroidworks_len : Main_bMotsCompat ? aRequiredAssetsMots_len : aRequiredAssets_len;
+#else
     const char** paRequiredAssets = Main_bMotsCompat ? aRequiredAssetsMots : aRequiredAssets;
     size_t paRequiredAssets_len = Main_bMotsCompat ? aRequiredAssetsMots_len : aRequiredAssets_len;
+#endif
 
     char* bigList = NULL;
     size_t bigList_len = strlen(msg);
     bool missingRequireds = false;
     for (size_t i = 0; i < paRequiredAssets_len; i++)
     {
-        if (!util_FileExists(paRequiredAssets[i]))
+        if (!InstallHelper_RequiredAssetExists(paRequiredAssets[i]))
         {
             missingRequireds = true;
             bigList_len += strlen(paRequiredAssets[i]) + 2;
@@ -1254,7 +1561,7 @@ void InstallHelper_CheckRequiredAssets(int doInstall)
 
     for (size_t i = 0; i < paRequiredAssets_len; i++)
     {
-        if (!util_FileExists(paRequiredAssets[i]))
+        if (!InstallHelper_RequiredAssetExists(paRequiredAssets[i]))
         {
             strcat(bigList, paRequiredAssets[i]);
             strcat(bigList, "\n");
@@ -1266,6 +1573,11 @@ void InstallHelper_CheckRequiredAssets(int doInstall)
     strcat(bigList, "\nRoot dir: ");
     strcat(bigList, tmpCwd);
 
+#ifdef PLATFORM_DROIDWORKS
+    if (Main_bDroidWorks) {
+        stdPlatform_Printf("%s\n", bigList);
+    }
+#endif
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", bigList, NULL);
 
     if (doInstall) {
@@ -1277,11 +1589,8 @@ void InstallHelper_SetCwd()
 {
 #if (defined(MACOS) || defined(LINUX) || defined(WIN32) || defined(TARGET_ANDROID)) && defined(SDL2_RENDER) && !defined(ARCH_WASM)
 #if defined(MACOS)
-    // Default working directory to the folder the .app bundle is in.
     // SDL_GetBasePath() returns an internally-cached, non-owned string as of SDL3 -- must not SDL_free() it.
-    const char* base_path = SDL_GetBasePath();
-    chdir(base_path);
-    chdir("..");
+    InstallHelper_ChdirBesideMacBundle();
 #endif
 
     int found_override = 0;
@@ -1293,17 +1602,91 @@ void InstallHelper_SetCwd()
     InstallHelper_UseLocalData();
     found_override = 1;
 #else
-    const char *homedir;
     char fname[256];
     char data_home[256];
+    memset(data_home, 0, sizeof(data_home));
+
+#ifdef PLATFORM_DROIDWORKS
+    // OPENDROIDWORKS_ROOT selects DroidWorks and its data directory even
+    // when -droidworks was not passed. -motsCompat keeps the MotS path.
+    if (!Main_bDroidWorks && !Main_bMotsCompat) {
+        const char* dwRoot = getenv("OPENDROIDWORKS_ROOT");
+        if (dwRoot && dwRoot[0]) {
+            Main_bDroidWorks = 1;
+            Main_bDwCompat = 1;
+        }
+    }
+#endif
+
     found_override = InstallHelper_GetLocalDataDir(data_home, sizeof(data_home), 0);
+    data_home[sizeof(data_home) - 1] = 0;
 
-    stdFnames_MakePath(fname, 256, data_home, "resource/jk_.cd");
+    // JK/MotS: an app-support dir with resource/jk_.cd wins over a cwd that
+    // does not have one. Same test as before, including -path restarts.
+    fname[0] = 0;
+    if (data_home[0]) {
+        stdFnames_MakePath(fname, 256, data_home, "resource/jk_.cd");
+    }
+    {
+        int bUseJkSupport = openjkdf2_bSkipWorkingDirData
+            || (fname[0] && util_FileExists(fname) && !util_FileExists("resource/jk_.cd"));
 
-    // If ~/.local/share/openjkdf2/resource/jk_cd exists, use that directory as resource root
-    if(openjkdf2_bSkipWorkingDirData || (util_FileExists(fname) && !util_FileExists("resource/jk_.cd"))) {
-        InstallHelper_UseLocalData();
-        found_override = 1;
+#ifdef PLATFORM_DROIDWORKS
+        if (Main_bDroidWorks && found_override) {
+            // -droidworks and/or OPENDROIDWORKS_ROOT. Use that directory even
+            // though it has no resource/jk_.cd.
+            InstallHelper_UseLocalData();
+            stdPlatform_Printf("DroidWorks mode (data directory override).\n");
+        }
+        else if (Main_bDroidWorks) {
+            // Flag without an env override: prefer gobs already in the working
+            // directory (beside the .app on macOS), else the opendroidworks
+            // support folder GetLocalDataDir just resolved.
+            if (InstallHelper_CountDroidworksAssets(NULL) > 0) {
+                stdPlatform_Printf("DroidWorks mode (working directory).\n");
+            }
+            else if (data_home[0] && InstallHelper_CountDroidworksAssets(data_home) > 0 && chdir(data_home) == 0) {
+                found_override = 1;
+                stdPlatform_Printf("Using DroidWorks data directory: %s\n", data_home);
+            }
+            else if (InstallHelper_ChdirDroidworksSupport()) {
+                // GetLocalDataDir only treats resource/jk_.cd as "found", so a
+                // legacy opendroidworks folder that has gobs and no cd marker
+                // is not the path it returned.
+                found_override = 1;
+            }
+        }
+        else if (bUseJkSupport) {
+            InstallHelper_UseLocalData();
+            found_override = 1;
+        }
+        else if (!Main_bMotsCompat && !util_FileExists("resource/jk_.cd")) {
+            // No JK/MotS cd marker. DroidWorks gobs beside the app, in the
+            // directory GetLocalDataDir named, or in the opendroidworks
+            // support folder select DroidWorks. JK/MotS data still wins.
+            if (InstallHelper_CountDroidworksAssets(NULL) > 0) {
+                Main_bDroidWorks = 1;
+                Main_bDwCompat = 1;
+                stdPlatform_Printf("DroidWorks mode (working directory).\n");
+            }
+            else if (data_home[0] && InstallHelper_CountDroidworksAssets(data_home) > 0 && chdir(data_home) == 0) {
+                Main_bDroidWorks = 1;
+                Main_bDwCompat = 1;
+                found_override = 1;
+                stdPlatform_Printf("Using DroidWorks data directory: %s\n", data_home);
+            }
+            else if (InstallHelper_ChdirDroidworksSupport()) {
+                Main_bDroidWorks = 1;
+                Main_bDwCompat = 1;
+                found_override = 1;
+            }
+        }
+#else
+        if (bUseJkSupport) {
+            InstallHelper_UseLocalData();
+            found_override = 1;
+        }
+#endif
     }
 #endif
 
@@ -1321,12 +1704,15 @@ void InstallHelper_SetCwd()
         }
     }
 
-    // If we can tell that we're loading MoTS assets, enable Main_bMotsCompat
-    int keyval = jkRes_ReadKeyRawEarly();
-    if (JKRES_IS_MOTS_MAGIC(keyval)) {
-        Main_bMotsCompat = 1;
-        if (openjkdf2_bIsFirstLaunch) {
-            openjkdf2_bOrigWasDF2 = 0;
+    // If we can tell that we're loading MoTS assets, enable Main_bMotsCompat.
+    // DroidWorks has no jk_.cd marker; don't let a stray one flip the mode.
+    if (!Main_bDroidWorks) {
+        int keyval = jkRes_ReadKeyRawEarly();
+        if (JKRES_IS_MOTS_MAGIC(keyval)) {
+            Main_bMotsCompat = 1;
+            if (openjkdf2_bIsFirstLaunch) {
+                openjkdf2_bOrigWasDF2 = 0;
+            }
         }
     }
 
@@ -1338,6 +1724,12 @@ void InstallHelper_SetCwd()
         //SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", "OpenJKDF2 could not find any game assets (`resource/jk_.cd` is missing). Would you like to install assets now?", NULL);
         InstallHelper_AttemptInstall();
     }*/
+#ifdef PLATFORM_DROIDWORKS
+    if (Main_bDroidWorks) {
+        InstallHelper_CheckRequiredAssets(1);
+    }
+    else
+#endif
     if (!util_FileExists("resource/jk_.cd")) {
         InstallHelper_CheckRequiredAssets(1);
     }

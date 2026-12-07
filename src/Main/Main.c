@@ -34,6 +34,9 @@
 #include "Gui/jkGUIMods.h"
 #include "World/jkPlayer.h"
 #include "Dw/dwMain.h" // Added: DroidWorks app layer
+#include "Dw/dwRendererSelect.h" // Added: DroidWorks hardware-renderer opt-in
+#include <stdlib.h>
+#include <string.h>
 #include "Gameplay/jkSaber.h"
 #include "Win95/std.h"
 #include "Win95/stdDisplay.h"
@@ -107,6 +110,7 @@ int32_t Main_bVerboseNetworking = 0;
 int32_t Main_bMotsCompat = 0;
 int32_t Main_bDwCompat = 0;
 int32_t Main_bDroidWorks = 0; // full DroidWorks game mode (implies Main_bDwCompat)
+static int Main_bDwHwRender = 0; // -dwhw: DroidWorks OpenGL world for this launch
 int32_t Main_bDwCogVerbs = 0; // import DW COG verbs into JK/MOTS
 int32_t Main_bEnhancedCogVerbs = 0;
 char Main_strEpisode[129];
@@ -470,8 +474,38 @@ int Main_Startup(const char *cmdline)
 #endif
         jkTouchControls_Startup(); // Added
 #ifdef RDRASTER_SOFTWARE_RENDERER
-        // Force sw renderer for Droidworks, for now
-        rdroid_bSoftwareRenderer = 1;
+        // Software stays the default. -dwhw, OPENDROIDWORKS_HW_RENDER, an explicit
+        // r_softwareRenderer in openjkdf2_cvars.json, or a jkgm pack can select GL.
+        // The cvar is CVARFLAG_LOCAL, so sithCvar_Startup does not load it; read
+        // the file here and then publish the choice through sithCvar_SetBool so a
+        // later console change still updates rdroid_bSoftwareRenderer.
+        {
+            dwRendererChoice choice;
+            const char* reason = NULL;
+            int software;
+            int envHw = 0;
+            int cvarSw = 0;
+            const char* env = getenv("OPENDROIDWORKS_HW_RENDER");
+            memset(&choice, 0, sizeof(choice));
+            choice.bFlagHardware = Main_bDwHwRender;
+            if (dwRenderer_ParseEnv(env, &envHw))
+            {
+                choice.bEnvPresent = 1;
+                choice.bEnvHardware = envHw;
+            }
+            if (dwRenderer_ReadCvarFile("openjkdf2_cvars.json", &cvarSw)
+                || dwRenderer_ReadCvarFile("persist/openjkdf2_cvars.json", &cvarSw))
+            {
+                choice.bCvarPresent = 1;
+                choice.bCvarSoftware = cvarSw;
+            }
+            choice.bJkgmPack = dwRenderer_JkgmPackPresent("jkgm/materials");
+            software = dwRenderer_ChooseSoftware(&choice, &reason);
+            if (!sithCvar_SetBool("r_softwareRenderer", software))
+                rdroid_bSoftwareRenderer = software;
+            stdPlatform_Printf("OpenJKDF2: DroidWorks world renderer: %s (%s)\n",
+                software ? "software" : "hardware", reason ? reason : "");
+        }
 #endif
         if (!dwMain_Startup())
             return 0;
@@ -858,6 +892,11 @@ void Main_ParseCmdLine(char *cmdline)
             // Full DroidWorks game mode: DW app layer replaces the jk GUI flow.
             Main_bDroidWorks = 1;
             Main_bDwCompat = 1;
+        }
+        else if (!__strcmpi(pArgTok, "-dwhw") || !__strcmpi(pArgTok, "/dwhw"))
+        {
+            // Draw mission and workshop 3D with the OpenGL path so jkgm PNGs apply.
+            Main_bDwHwRender = 1;
         }
 #endif
         else if (!__strcmpi(pArgTok, "-dwCogVerbs") || !__strcmpi(pArgTok, "/dwCogVerbs"))

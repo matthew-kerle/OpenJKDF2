@@ -112,18 +112,23 @@ struct dwGui3DView : dwWidget
     void SetLight1(float x, float y, float z, float intensity, int type);
 };
 
-// ---- Added: shared software-render bracket for the DW 3D views ---------------
-// (factored out of dwWorkshopDroidEditor::Draw). DW has no HW path — the 3D
-// views render through the CPU rasterizer into the 8bpp back buffer. Call AFTER
-// the Draw's dwGui3DView::Draw camera bring-up (which makes the view's camera
-// current); Begin locks the current camera canvas VBuffer, advances the frame
-// and arms the software rasterizer (rdroid_curAcceleration=0 AFTER
-// rdAdvanceFrame, since rdCache_AdvanceFrame force-sets it =1 on SDL2_RENDER —
-// without that, rdCache_Flush takes the GL path and nothing reaches the DW
-// VBuffer), and clears the SW z-buffer. End runs rdFinishFrame, unlocks and
-// restores the accel flag saved into *pSavedAccel.
+// ---- Added: shared render bracket for the DW 3D views ------------------------
+// Call AFTER dwGui3DView::Draw (that makes this view's camera current).
+//
+// Software (the default, and every pass that did not opt in): BeginSw locks
+// the 8bpp canvas, advances the frame, then forces rdroid_curAcceleration = 0
+// so rdCache_Flush takes the CPU rasterizer. End unlocks and restores accel.
+//
+// Hardware (r_softwareRenderer off AND the backend has an offscreen FBO):
+// BeginViewRender sets rdroid_bDwHardwareSubview around the pass so rdCache promotes
+// the canvas to a GL target. End queues that image for dwDisplay_Present,
+// which draws it under the 8-bit menu. PunchHwHole writes palette index 0
+// over the view so the menu shader shows the GL image through the plate.
 rdCanvas* dwGui3DView_BeginSwRender(int* pSavedAccel);
 void dwGui3DView_EndSwRender(rdCanvas* pSwCanvas, int savedAccel);
+rdCanvas* dwGui3DView_BeginViewRender(int* pSavedAccel);
+void dwGui3DView_EndViewRender(rdCanvas* pCanvas, int savedAccel);
+void dwGui3DView_PunchHwHole(dwImageBits* pDest, dwRect* pClip);
 
 #endif // __cplusplus
 

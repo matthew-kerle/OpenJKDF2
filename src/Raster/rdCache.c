@@ -63,7 +63,10 @@ void rdCache_AdvanceFrame()
 #ifdef RDRASTER_SOFTWARE_RENDERER
              && !rdroid_bSoftwareRenderer
 #endif
-             && !Main_bDroidWorks
+             // DroidWorks stays on the CPU rasterizer unless this pass opted into
+             // an offscreen GL target (mission world or workshop preview). JK never
+             // sets rdroid_bDwHardwareSubview, so !Main_bDroidWorks is the whole gate.
+             && (!Main_bDroidWorks || rdroid_bDwHardwareSubview)
              && std3D_GetCaps()->bHasOffscreenFbo
              && pCanvas
              && pCanvas->pVBuffer

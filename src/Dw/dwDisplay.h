@@ -119,6 +119,12 @@ void dwDisplay_AddDirtyRect(dwRect* pRect);
 // the cursor save-under, and empties the dirty list.
 void dwDisplay_Present(void);
 
+// Added: after a hardware 3D pass, remember the canvas rect so Present can
+// place the offscreen GL image under the 8-bit HUD. No-op when that pass did
+// not resolve an offscreen target (software renderer, or a backend without one).
+void dwDisplay_QueueHwComposite(tVBuffer* pSrc, int x, int y, int w, int h);
+int dwDisplay_HwCompositePending(void);
+
 #ifdef __cplusplus
 }
 #endif

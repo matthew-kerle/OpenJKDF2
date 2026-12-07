@@ -2228,3 +2228,9 @@ void std3D_InvalidateVBufferComposite(tVBuffer* pDst, const rdRect* pOverwriteRe
 {
     (void)pDst; (void)pOverwriteRect;
 }
+int std3D_DrawMovieFrame(const void* pBgra, int width, int height)
+{
+    (void)pBgra; (void)width; (void)height;
+    return 0;
+}
+void std3D_ClearMovieFrame(void) {}

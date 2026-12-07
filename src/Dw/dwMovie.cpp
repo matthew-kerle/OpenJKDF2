@@ -49,6 +49,7 @@
 #include "Dw/dwInits.h"
 #include "Dw/dwColormap.h" // dwColormap_pDisplayPalette (palette gamma re-apply)
 #include "Dw/dwPlayer.h"   // dw_settingSoundVol (SMUSH volume)
+#include "Dw/dwHdVideo.h"  // optional HD mp4 picture; .san stays the clock and the audio
 
 #include "jk.h"
 #include "stdPlatform.h"
@@ -61,6 +62,8 @@ extern "C" {
 #include "Win95/stdDisplay.h" // stdDisplay_VBufferLock/Unlock, stdDisplay_SetMasterPalette
 #include "Win95/stdSound.h"   // the stdSound streaming-buffer API
 #include "smush.h"            // vendored libsmusher (src/external/libsmusher)
+#include "Platform/std3D.h"   // std3D_DrawMovieFrame (HD picture); 0 falls back to the .san blit
+#include "Engine/rdroid.h"    // rdroid_bSoftwareRenderer (HD picture needs the GL menu path)
 }
 
 extern "C" HostServices* dwMain_pHS; // the DW host-services pointer (dwMain.c); binary global dwHS
@@ -74,6 +77,15 @@ int dwAnim_bSmushInitted = 0;    // binary: dwAnim_bSmushInitted
 // cluster (nonzero disables the dwMovie_VidPresent overlay draw, codec error
 // path). No libsmusher counterpart; kept 0.
 static int dwMovie_bPresentDisabled = 0;
+
+// 1 while the picture on screen is the HD mp4 rather than the .san blit.
+// The .san session (audio, clock, ESC, pause) stays up either way.
+static int dwMovie_bHdPicture = 0;
+
+extern "C" int dwMovie_UsingHdPicture(void)
+{
+    return dwMovie_bHdPicture;
+}
 
 // lecSmush_frameNum (adopted from the dwEnding.cpp placeholder for
 // P8) — index of the SMUSH frame currently on screen, written per presented
@@ -340,12 +352,50 @@ dwSmushSeg::~dwSmushSeg()
 //      next Update requests the advance).
 // The callback tables have no libsmusher counterpart (the glue section below
 // absorbs their roles); step 4 becomes dwMovie_SmushOpen.
+//
+// After the .san opens, look for an HD sidecar. Failure here does not fail
+// Activate: the .san picture, audio, and clock behave as they do today.
+static int dwMovie_HdCanDraw(void)
+{
+#ifdef RDRASTER_SOFTWARE_RENDERER
+    if (rdroid_bSoftwareRenderer)
+        return 0;
+#endif
+    return dwHdVideo_IsAvailable();
+}
+
+static void dwMovie_DropHd(void)
+{
+    // Leave the GL texture latched. The paint after this flip still has to
+    // draw it; the next non-movie dwDisplay_Present drops the latch.
+    dwHdVideo_Close();
+    dwMovie_bHdPicture = 0;
+}
+
+static void dwMovie_TryOpenHd(const char* pSanPath)
+{
+    char hdPath[512];
+
+    dwMovie_bHdPicture = 0;
+    if (!dwMovie_HdCanDraw() || !pSanPath || !pSanPath[0])
+        return;
+    if (!dwHdVideo_ResolvePath(pSanPath, hdPath, (int)sizeof(hdPath)))
+        return;
+    if (!dwHdVideo_Open(hdPath))
+    {
+        stdPlatform_Printf("OpenJKDF2: DW HD movie %s did not open; using .san picture\n", hdPath);
+        return;
+    }
+    stdPlatform_Printf("OpenJKDF2: DW HD movie picture %s\n", hdPath);
+}
+
 int dwSmushSeg::Activate()
 {
     if (this->filename.length == 0) // binary: filename.length != 0 gate
         return 0;
     if (!dwMovie_SmushOpen(this->filename.pBuffer))
         return 0; // bPlaying stays 0 -> next Update requests the advance
+    dwMovie_TryOpenHd(this->filename.pBuffer);
     return dwAnimSeg::Activate();
 }
 
@@ -423,7 +473,39 @@ void dwSmushSeg::Update()
         dwMovie_smushW = smush_video_width(dwMovie_pSmush);
         dwMovie_smushH = smush_video_height(dwMovie_pSmush);
         dwMovie_SmushSetPalette();
-        dwMovie_SmushBlitFrame();
+
+        // HD picture, indexed by the same frame the .san just decoded.
+        // A miss (no GL yet, software renderer, or a bad frame) keeps the
+        // .san blit. A hard failure drops the sidecar for the rest of the movie.
+        dwMovie_bHdPicture = 0;
+        if (dwHdVideo_IsOpen())
+        {
+            const uint8_t* pBgra = NULL;
+            int hdW = 0;
+            int hdH = 0;
+
+            if (!dwMovie_HdCanDraw())
+            {
+                stdPlatform_Printf("OpenJKDF2: DW HD movie picture unavailable; using .san\n");
+                dwMovie_DropHd();
+            }
+            else if (dwHdVideo_Frame(lecSmush_frameNum, &pBgra, &hdW, &hdH)
+                && std3D_DrawMovieFrame(pBgra, hdW, hdH))
+            {
+                dwMovie_bHdPicture = 1;
+            }
+            else if (!pBgra || std3D_IsReady())
+            {
+                // No decoded frame, or GL is up and still refused the upload.
+                // A decoded frame with GL not initialized yet keeps the sidecar
+                // and shows the .san picture for this one frame.
+                stdPlatform_Printf("OpenJKDF2: DW HD movie picture failed at frame %u; using .san\n",
+                    lecSmush_frameNum);
+                dwMovie_DropHd();
+            }
+        }
+        if (!dwMovie_bHdPicture)
+            dwMovie_SmushBlitFrame();
         rdRect frameRect;
         frameRect.x = 0;
         frameRect.y = 0;
@@ -538,6 +620,13 @@ extern "C" int dwMovie_VidPresent(rdRect* pFrameRect)
     // Note: the binary unlocked the DW back VBuffer here (locked at
     // dwSmushVid_Open as the SMUSH decode target). Our blit locks/unlocks per
     // frame, so there is nothing to unlock.
+
+    // HD picture: the .san frame was not blitted. Clear the 8-bit buffer to
+    // palette index 0 so the menu shader discards it, then draw the overlay
+    // (the opening crawl) into that hole. std3D_DrawMenu composites the
+    // latched mp4 under this layer and the flip below swaps once.
+    if (dwMovie_bHdPicture && dwDisplay_pBackVBuf)
+        stdDisplay_VBufferFill(dwDisplay_pBackVBuf, 0, NULL);
 
     if (dwMovie_bPresentDisabled == 0 && dwMovie_pActive != NULL)
     {
@@ -807,6 +896,8 @@ static int dwMovie_SmushOpen(const char* pPath)
 // dwMovie_Startup can call it defensively.
 static void dwMovie_SmushClose(void)
 {
+    dwMovie_DropHd();
+
     for (int32_t i = 0; i < DWMOVIE_AUDIO_QUEUE_DEPTH; i++)
     {
         if (dwMovie_audio_queue[i])

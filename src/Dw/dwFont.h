@@ -120,6 +120,12 @@ void dwFont_DrawTextAligned(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, co
 void dwFont_DrawText(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, const char* pStr, uint8_t color, dwRect* pClip);
 void dwFont_DrawTextCentered(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, const char* pStr, uint8_t color, dwRect* pClip);
 
+// HD face for this .laf. Returns 1 when a TTF sidecar was used (glyphs queued
+// in present-pixel space; the .laf layout is unchanged). Returns 0 when there
+// is no sidecar, and the caller draws the .laf. Every other dwFont draw
+// entry point takes the same path per glyph.
+int dwFont_DrawTextHd(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, const char* pStr, uint8_t color, dwRect* pClip);
+
 #ifdef __cplusplus
 }
 #endif

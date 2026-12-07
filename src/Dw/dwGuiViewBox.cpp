@@ -8,6 +8,7 @@
 // No module statics — no dwGuiViewBox_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiViewBox.h"
+#include "Dw/dwHdUi.h"
 
 #include "Engine/rdCamera.h"
 #include "Primitives/rdMatrix.h"
@@ -173,6 +174,6 @@ void dwGuiImage::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     this->EnsureImages(); // vtbl +0x3c (virtual in the binary)
     if (this->pImage != NULL)
     {
-        this->pImage->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(this->pImage, pDestBits, this->left, this->top, pClipRect);
     }
 }

@@ -24,6 +24,7 @@
 // No module statics — no dwWorkshopCtrl_Startup needed (soft-reset rule).
 
 #include "Dw/dwWorkshopCtrl.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwGuiButton.h"
 #include "Dw/dwGuiHypText.h"
 #include "Dw/dwStringTable.h"
@@ -262,7 +263,7 @@ void dwWorkshopCtrl::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     if (this->bHot != 0)
         pImg = this->pImagePressed;
     if (pImg != NULL)
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
 }
 
 // ---------------------------------------------------------------------------
@@ -384,7 +385,7 @@ void dwWcButtonBlink::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     else if (this->bBlinkState != 0 && this->pBlinkImage != NULL)
         pImg = this->pBlinkImage;
     if (pImg != NULL)
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect);
 }
 
 // vtbl +0x3c (Ghidra: dwWcButtonBlink_EnsureImagesLoaded)
@@ -616,7 +617,7 @@ void dwWcEntryPanel::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         return;
     this->EnsureImages(); // vtbl +0x3c
     if (this->pImage != NULL)
-        this->pImage->Blit(pDestBits, this->left, this->top, pClipRect);
+        dwHdUi_Blit(this->pImage, pDestBits, this->left, this->top, pClipRect);
 
     // Quirk preserved: the captions only draw when ALL THREE exist; draw
     // order is slot 0, 2, 1, each clipped to its own widget rect.
@@ -999,8 +1000,8 @@ void dwWcMaterials::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (this->pImage != NULL)
         {
             // Still image at the GROUP rect origin.
-            this->pImage->Blit(pDestBits, this->dwWidgetGroup::left,
-                               this->dwWidgetGroup::top, pClipRect);
+            dwHdUi_Blit(this->pImage, pDestBits, this->dwWidgetGroup::left,
+                        this->dwWidgetGroup::top, pClipRect);
         }
         if (this->pAnim != NULL)
         {
@@ -1178,9 +1179,9 @@ void dwWcBlueprints::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
         if (!dwWcBlueprints_IsEligible(this, pBp))
             continue;
         if (pBp == this->pHover)
-            pBp->pIcon->Blit(pDestBits, x, y, pClipRect);         // vtbl +0x04
+            dwHdUi_Blit(pBp->pIcon, pDestBits, x, y, pClipRect);         // vtbl +0x04
         else
-            pBp->pIcon->BlitColorMap(pDestBits, x, y, pClipRect); // vtbl +0x08
+            dwHdUi_BlitColorMap(pBp->pIcon, pDestBits, x, y, pClipRect); // vtbl +0x08
         col++;
         if (col == this->cols)
         {

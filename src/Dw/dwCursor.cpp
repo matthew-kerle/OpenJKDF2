@@ -29,6 +29,7 @@
 
 #include "Dw/dwCursor.h"
 
+#include "Dw/dwHdUi.h"
 #include "Dw/dwDisplay.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwImageVBuf.h"
@@ -175,6 +176,7 @@ int dwCursor_Draw(rdRect* pOutRect)
 {
     int bDrawn = 0;
 
+    dwHdUi_ClearCursor();
     if (dwCursor_curIdx != 0 && dwDisplay_pFrontVBuf)
     {
         dwCursorEntry* pEntry = &dwCursor_aCursors[dwCursor_curIdx];
@@ -191,6 +193,12 @@ int dwCursor_Draw(rdRect* pOutRect)
         // right/bottom from the UNCLIPPED position (binary order).
         int16_t right = (int16_t)(left + (int16_t)pEntry->pImage->desc.width);
         int16_t bottom = (int16_t)(top + (int16_t)pEntry->pImage->desc.height);
+
+        // HD cursor is a present-space quad. Skip the software sprite so the
+        // low-res cursor is not also copied onto the menu buffer.
+        if (dwHdUi_TryQueueCursor(pEntry->pImage, dwCursor_drawX, dwCursor_drawY,
+                (int)pEntry->pImage->desc.width, (int)pEntry->pImage->desc.height))
+            return 0;
 
         if (left < 0)
             left = 0;

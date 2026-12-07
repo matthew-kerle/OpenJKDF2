@@ -356,6 +356,10 @@ else()
         add_executable(dwHdMenu_test src/Tests/dwHdMenu_test.cpp)
         target_link_libraries(dwHdMenu_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
         add_dependencies(dwHdMenu_test sith_engine)
+
+        add_executable(dwHdUi_test src/Tests/dwHdUi_test.cpp)
+        target_link_libraries(dwHdUi_test PRIVATE ${SDL2_COMMON_LIBS} sith_engine)
+        add_dependencies(dwHdUi_test sith_engine)
     endif()
 endif()
 

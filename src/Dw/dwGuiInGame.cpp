@@ -42,6 +42,7 @@
 #include "Dw/dwDisplay.h"      // dwDisplay_pScreenImage / Present / pSwBuffer
 #include "Dw/dwCursor.h"       // dwCursor_SetCursor / dwCursor_curIdx
 #include "Dw/dwColormap.h"     // dwColormap_transparentIdx / dwColormap_Apply
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"        // dwImage_LoadFile / dwImage_CallBlit / dwImage_Delete
 #include "Dw/dwImageDraw.h"    // dwImageDraw_FillRect
 #include "Dw/dwSound.h"        // dwSound_SetMusic / dwSound_Play / dwSound_Stop
@@ -1446,6 +1447,9 @@ int dwGuiInGame::OnMessage(dwWidgetMsg* pMsg)
 
 void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
 {
+    // Per-piece HUD quads only. A blit that contains this view stays 8-bit
+    // so it cannot become a full-window plate over the 3D scene.
+    dwHdUi_SetHudView(1, this->viewRect.left, this->viewRect.top, this->viewRect.right, this->viewRect.bottom);
     EnsureImages();
     if (dw_viewSizePct != 100)
     {
@@ -1585,6 +1589,7 @@ void dwGuiInGame::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
             }
         }
     }
+    dwHdUi_SetHudView(0, 0, 0, 0, 0);
 }
 
 void dwGuiInGame::EnsureImages()

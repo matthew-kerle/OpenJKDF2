@@ -19,7 +19,14 @@ struct stdBitmap;
 struct stdBitmap* dwHdMenu_LoadForBackground(const char* pBackgroundFile);
 
 // First existing sidecar path, case-insensitive. Returns 1 and writes outPath.
+// Searches mods/hd/ui then hd/ui under each data root.
 int dwHdMenu_ResolvePath(const char* pBackgroundFile, char* outPath, int outPathChars);
+
+// Same search, with the caller choosing the relative directories and the
+// filename suffix (".png" for stills, ".ttf" for fonts). pFile's basename
+// is still the lookup key.
+int dwHdMenu_ResolvePathIn(const char* pFile, const char* const* pRelDirs, int nDirs,
+    const char* pSuffix, char* outPath, int outPathChars);
 
 struct stdBitmap* dwHdMenu_GetActive(void);
 void dwHdMenu_ClearActive(struct stdBitmap* pBmp);

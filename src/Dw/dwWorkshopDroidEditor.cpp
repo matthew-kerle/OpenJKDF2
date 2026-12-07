@@ -25,6 +25,7 @@
 #include "Dw/dwList.h"
 #include "Dw/dwSound.h"
 #include "Dw/dwCursor.h"   // dwCursor_pos (fresh-spawn drag warm-up)
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwImageVBuf.h" // dwDisplay_pScreenImage's concrete class (Lock/Unlock)
 #include "Dw/dwDisplay.h"  // dwDisplay_pScreenImage (paint pick sample)
@@ -976,7 +977,7 @@ void dwWorkshopDroidEditor::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     rdSetGeometryMode(4);
 
     if (this->bInTrashZone != 0 && this->pDraggedNode != NULL && this->pTrashImage != NULL)
-        this->pTrashImage->Blit(pDestBits, this->trashRect.left, this->trashRect.top, pClipRect);
+        dwHdUi_Blit(this->pTrashImage, pDestBits, this->trashRect.left, this->trashRect.top, pClipRect);
 
     for (pIter = dwCore_pWorkspaceNodes->pNext; pIter != dwCore_pWorkspaceNodes; pIter = pIter->pNext)
     {

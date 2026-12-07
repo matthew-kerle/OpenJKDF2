@@ -10,6 +10,7 @@
 
 #include "Dw/dwFont.h"
 
+#include "Dw/dwHdUi.h"
 #include "Dw/dwImage.h"
 #include "Dw/dwRect.h"
 #include "Engine/rdColormap.h"
@@ -26,6 +27,34 @@ extern HostServices* dwMain_pHS;
 
 // name -> cached font block (binary: dwFont_pCache).
 tHashTable* dwFont_pCache = NULL;
+
+static dwFont* dwFont_pNameFont = NULL;
+static const char* dwFont_pName = NULL;
+
+// The cached block starts with the font's name. pHeader points nameLen+5
+// bytes into that block.
+static const char* dwFont_CachedName(dwFont* pFont)
+{
+    if (!pFont || !pFont->pHeader || !dwFont_pCache)
+        return NULL;
+    if (pFont == dwFont_pNameFont)
+        return dwFont_pName;
+    for (int i = 0; i < dwFont_pCache->numNodes; i++)
+    {
+        for (tHashLink* pNode = &dwFont_pCache->aSymbols[i]; pNode && pNode->value; pNode = pNode->next)
+        {
+            char* pBlock = (char*)pNode->value;
+            size_t nameLen = strlen(pBlock);
+            if ((dwFontHeader*)(pBlock + nameLen + 5) == pFont->pHeader)
+            {
+                dwFont_pNameFont = pFont;
+                dwFont_pName = pBlock;
+                return pBlock;
+            }
+        }
+    }
+    return NULL;
+}
 
 int dwFont_Startup()
 {
@@ -48,6 +77,8 @@ void dwFont_Shutdown()
     }
     stdHashtbl_Free(dwFont_pCache);
     dwFont_pCache = NULL; // Note: the binary leaves the stale pointer; nulled for the soft-reset loop.
+    dwFont_pNameFont = NULL;
+    dwFont_pName = NULL;
 }
 
 // fill the handle for pName, loading "<pName>.laf" on a cache miss.
@@ -216,6 +247,14 @@ void dwFont_DrawGlyph8(dwFont* pFont, dwImageBits* pBits, dwPoint* pPos, char ch
         return;
 
     dwFontGlyph* pGlyph = &pFont->paGlyphs[c - firstChar];
+    if (dwHdUi_QueueGlyph(dwFont_CachedName(pFont), c,
+            pPos->x, pPos->y, pGlyph->xOffset, pGlyph->yOffset,
+            (int)pGlyph->width, (int)pGlyph->height,
+            (int)pFont->pHeader->lineHeight, color, NULL))
+    {
+        pPos->x = (int16_t)(pPos->x + pGlyph->advanceWidth);
+        return;
+    }
     int stride = pBits->stride;
     uint8_t* pSrc = pGlyph->pPixels;
     uint8_t* pDst = (uint8_t*)pBits->pPixels + (pGlyph->yOffset + pPos->y) * stride + pGlyph->xOffset + pPos->x;
@@ -283,6 +322,16 @@ void dwFont_DrawGlyphClipped8(dwFont* pFont, dwImageBits* pBits, dwPoint* pPos, 
         return;
 
     dwFontGlyph* pGlyph = &pFont->paGlyphs[c - firstChar];
+    if (dwHdUi_QueueGlyph(dwFont_CachedName(pFont), c,
+            pPos->x, pPos->y, pGlyph->xOffset, pGlyph->yOffset,
+            (int)pGlyph->width, (int)pGlyph->height,
+            (int)pFont->pHeader->lineHeight, color, pClip))
+    {
+        pPos->x = (int16_t)(pPos->x + pGlyph->advanceWidth);
+        if (pClip->right < pPos->x)
+            pPos->x = pClip->right;
+        return;
+    }
     int16_t glyphTop = (int16_t)(pPos->y + pGlyph->yOffset);
     uint8_t* pSrc = pGlyph->pPixels;
     int16_t drawHeight = (int16_t)pGlyph->height;
@@ -587,8 +636,22 @@ void dwFont_DrawTextAligned(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, co
     }
 }
 
+int dwFont_DrawTextHd(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, const char* pStr, uint8_t color, dwRect* pClip)
+{
+    if (!pBits || !pFont || !pFont->pHeader || !pRect || !pStr)
+        return 0;
+    if (!dwHdUi_FontHasFace(dwFont_CachedName(pFont)))
+        return 0;
+    // Glyph hooks queue the TTF and skip the .laf pixels. Wrapping, centering
+    // and advances stay on the .laf metrics.
+    dwFont_DrawTextWrapped(pBits, pFont, pRect, pStr, color, pClip, 0);
+    return 1;
+}
+
 void dwFont_DrawText(dwImageBits* pBits, dwFont* pFont, dwRect* pRect, const char* pStr, uint8_t color, dwRect* pClip)
 {
+    if (dwFont_DrawTextHd(pBits, pFont, pRect, pStr, color, pClip))
+        return;
     dwFont_DrawTextWrapped(pBits, pFont, pRect, pStr, color, pClip, 0);
 }
 

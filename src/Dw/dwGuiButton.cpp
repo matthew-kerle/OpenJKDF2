@@ -15,6 +15,7 @@
 // No module statics — no dwGuiButton_Startup needed (soft-reset rule).
 
 #include "Dw/dwGuiButton.h"
+#include "Dw/dwHdUi.h"
 #include "Dw/dwConfFile.h"
 #include "Dw/dwSound.h"
 #include "Dw/dwImageDraw.h"
@@ -262,6 +263,7 @@ int dwGuiButton::HitTest(int16_t x, int16_t y)
 
     pPixels = NULL;
     stride = 0;
+    // MASK stays 8-bit. HD sidecars are never consulted for hit-testing.
     this->hMaskImage->Lock(&pPixels, &stride); // vtbl +0x0c
     id = ((uint8_t*)pPixels)[(y - this->top) * stride + (x - this->left)];
     this->hMaskImage->Unlock();                // vtbl +0x10
@@ -353,7 +355,7 @@ void dwGuiButton::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     if (this->shownButtonId != 0 && this->shownButtonId <= this->numButtons)
         pImg = this->paButtonImages[this->shownButtonId - 1];
     if (pImg != NULL)
-        pImg->Blit(pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
+        dwHdUi_Blit(pImg, pDestBits, this->left, this->top, pClipRect); // vtbl +0x04
 }
 
 // vtbl +0x3c (Ghidra: dwGuiButton_EnsureImagesLoaded)

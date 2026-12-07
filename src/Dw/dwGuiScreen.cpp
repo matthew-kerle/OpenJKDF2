@@ -57,6 +57,7 @@
 #include "Dw/dwPart.h"         // dwPart_SetAllAvailable (FITTO cheat)
 #include "Dw/dwPlayer.h"       // dwPlayer_statsFlags (MST3K cheat)
 #include "Dw/dwHdMenu.h"       // HD sidecar PNG for BACKGROUND
+#include "Dw/dwHdUi.h"         // per-widget HD stills
 
 extern "C" {
 #include "General/stdBitmap.h" // stdBitmap_Free (HD plate)
@@ -885,7 +886,11 @@ void dwGuiScreen::Draw(dwImageBits* pDestBits, dwRect* pClipRect)
     {
         dwHdMenu_SetActive(NULL, NULL);
         if (this->pBgImage)
-            this->pBgImage->Blit(pDestBits, 0, 0, pClipRect); // vtbl +0x04 (this = SOURCE)
+        {
+            // No full-window plate. A sidecar still draws as one quad unless
+            // the HUD view guard rejects a rect that would cover the 3D view.
+            dwHdUi_Blit(this->pBgImage, pDestBits, 0, 0, pClipRect);
+        }
     }
     this->controls.DrawChild(pDestBits, pClipRect);
     if (this->bTooltipVisible && this->pTooltipTarget && this->pTooltipFont && !this->bModal)
@@ -1440,15 +1445,20 @@ void dwGuiScreen::RenderActive()
     bits.pPixels = pPixels;
     bits.stride = stride;
 
+    dwHdUi_BeginPaint();
     if (dwMain_bFullRedraw == 0)
     {
+        for (pDirty = dwDisplay_pDirtyList->pNext; pDirty != dwDisplay_pDirtyList; pDirty = pDirty->pNext)
+            dwHdUi_MarkDirty(pDirty->left, pDirty->top, pDirty->right, pDirty->bottom);
         for (pDirty = dwDisplay_pDirtyList->pNext; pDirty != dwDisplay_pDirtyList; pDirty = pDirty->pNext)
             this->DrawChild(&bits, (dwRect*)&pDirty->left);
     }
     else
     {
+        dwHdUi_MarkDirty(0, 0, (int)dwDisplay_pScreenImage->desc.width, (int)dwDisplay_pScreenImage->desc.height);
         this->DrawChild(&bits, NULL);
     }
+    dwHdUi_EndPaint();
 
     dwDisplay_pScreenImage->Unlock(); // vtbl +0x10
 }

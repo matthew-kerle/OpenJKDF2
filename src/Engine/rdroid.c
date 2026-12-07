@@ -18,6 +18,11 @@
 int rdroid_bSoftwareRenderer = 0;
 #endif
 
+// Per-pass flag. DroidWorks sets it around a mission or workshop 3D draw when
+// hardware rendering is selected, so rdCache can promote that canvas to an
+// offscreen GL target. It is not a cvar and is not touched by JK/MotS.
+int rdroid_bDwHardwareSubview = 0;
+
 int rdStartup(HostServices *p_hs)
 {
     stdPlatform_Printf("OpenJKDF2: %s\n", __func__);

@@ -334,6 +334,11 @@ else()
         target_link_options(${BIN_NAME} PRIVATE -fsanitize=address)
     endif()
 
+    if(TARGET_BUILD_TESTS)
+        add_executable(dwRendererSelect_test src/Tests/dwRendererSelect_test.c src/Dw/dwRendererSelect.c)
+        target_include_directories(dwRendererSelect_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    endif()
+
     if(TARGET_BUILD_TESTS AND TARGET_MACOS)
         if(NOT EXPERIMENTAL_FIXED_POINT)
             add_executable(rle_test src/Tests/rle_test.c)

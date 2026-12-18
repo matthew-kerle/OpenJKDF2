@@ -337,6 +337,9 @@ else()
     if(TARGET_BUILD_TESTS)
         add_executable(dwRendererSelect_test src/Tests/dwRendererSelect_test.c src/Dw/dwRendererSelect.c)
         target_include_directories(dwRendererSelect_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+
+        add_executable(dwGroundContact_test src/Tests/dwGroundContact_test.c)
+        target_include_directories(dwGroundContact_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
     endif()
 
     if(TARGET_BUILD_TESTS AND TARGET_MACOS)

@@ -2,6 +2,7 @@
 
 #include "General/stdMath.h"
 #include "Primitives/rdMath.h"
+#include "Engine/sithGroundContact.h"
 #include "Engine/sithCollision.h"
 #include "World/sithSurface.h"
 #include "World/sithThing.h"
@@ -1080,15 +1081,16 @@ void sithPhysics_UpdateAttachedThingPhysics(SithThing *pThing, flex_t secDeltaTi
         if ( stdMath_ClipNearZero(v109) != 0.0 )
         {
             // If deltaSeconds is < the canonical phys tickrate, we get these
-            // crazy oscillations
+            // crazy oscillations.
+            // Added: DroidWorks skips that scale. A 150 Hz step under the 15 Hz
+            // tune was leaving most of the into-floor velocity, and collision
+            // bounced it on every step of a walk or a roll. Slope height
+            // correction below is unchanged. See sithGroundContact_NormalRejectScale.
 #ifdef FIXED_TIMESTEP_PHYS
-            // Fix physics being tied to framerate?
-            if (NEEDS_STEPPED_PHYS && (secDeltaTime < jkPlayer_canonicalPhysTickrate))
-                v109 *= (secDeltaTime / jkPlayer_canonicalPhysTickrate);
+            v109 *= (flex_t)sithGroundContact_NormalRejectScale(Main_bDroidWorks, NEEDS_STEPPED_PHYS, (float)secDeltaTime, (float)jkPlayer_canonicalPhysTickrate);
 #endif
 #ifdef EXPERIMENTAL_FIXED_POINT
-            if (!(NEEDS_STEPPED_PHYS) && (secDeltaTime < jkPlayer_canonicalPhysTickrate))
-                v109 *= (secDeltaTime / jkPlayer_canonicalPhysTickrate);
+            v109 *= (flex_t)sithGroundContact_NormalRejectScale(Main_bDroidWorks, !NEEDS_STEPPED_PHYS, (float)secDeltaTime, (float)jkPlayer_canonicalPhysTickrate);
 #endif
             rdVector_ScaleAdd3Acc(&pThing->physicsParams.vel, &attachedNormal, -v109);
         }
